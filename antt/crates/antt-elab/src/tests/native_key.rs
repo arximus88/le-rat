@@ -157,7 +157,7 @@ pub(super) const KEY: &str = r#","native-extensions":["one"]"#;
 #[test]
 fn a_session_over_a_project_asks_for_itself() {
     let dir = on_disk("asks", KEY, "");
-    let file = dir.join("app/antt-project.json");
+    let file = dir.join("app").join("antt-project.json");
     antt_terms::with_large_stack(move |stack| {
         let project = Project::read(&file).expect("read");
         let with = |natives| CheckOptions {
@@ -227,7 +227,7 @@ fn a_session_over_a_project_asks_for_itself() {
 #[test]
 fn a_dependencys_key_is_not_inherited() {
     let dir = on_disk("inherit", "", KEY);
-    let app = Project::read(&dir.join("app/antt-project.json")).expect("read");
+    let app = Project::read(&dir.join("app").join("antt-project.json")).expect("read");
     let base = Project::read(&dir.join("base/antt-project.json")).expect("read");
     let none = NativeSet::none_of(registry());
     assert_eq!(

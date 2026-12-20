@@ -1,0 +1,2 @@
+# Some vectors are about \r and byte order marks, so no line-end conversion here.
+* -text

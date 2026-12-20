@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by the Open Rattle contributors, 2026.
 
 //! A scripted editor session against a stub front end: framing, the request loop, position
 //! and token encoding, and the protocol shapes the editor relies on.
@@ -1394,6 +1395,28 @@ fn lines_and_columns(text: &str) -> Box<dyn Fn(usize) -> crate::info::Pos + '_> 
     })
 }
 
+#[test]
+fn diagnostics_share_the_texts_line_map_with_the_answer() {
+    use crate::info::{LineCol, info, info_of_a_stretch, write_tokens};
+
+    let text = "def\nuse bad";
+    let maps = std::cell::Cell::new(0);
+    let count: LineCol<'_> = &|src| {
+        if src == text {
+            maps.set(maps.get() + 1);
+        }
+        lines_and_columns(src)
+    };
+    info(&[&Stub], "/t.antt", text, 4, count).unwrap();
+    assert_eq!(maps.replace(0), 1);
+    info_of_a_stretch(&[&Stub], "/t.antt", text, (4, 7), count).unwrap();
+    assert_eq!(maps.replace(0), 1);
+    write_tokens(&[&Stub], "/t.antt", text, count, &mut Vec::new())
+        .unwrap()
+        .unwrap();
+    assert_eq!(maps.get(), 1);
+}
+
 /// Each closed set of words that an answer writes has a reader beside its writer: every value's word reads back as that value, no two values
 /// share a word, and a word that no answer writes is none.
 #[test]
@@ -1749,6 +1772,9 @@ fn uris_and_paths() {
     // (RFC 8089 §2: the authority may be left out, empty or `localhost`, and all three name the same file)
     assert_eq!(uri_to_path("file:/a/b%20c.antt"), "/a/b c.antt");
     assert_eq!(uri_to_path("file://localhost/a/b%20c.antt"), "/a/b c.antt");
+    assert_eq!(uri_to_path("FILE:///a.antt"), "/a.antt");
+    assert_eq!(uri_to_path("file://LOCALHOST/a.antt"), "/a.antt");
+    assert_eq!(uri_to_path("FiLe://LocalHost/A%20B.antt"), "/A B.antt");
     // a file on another host is no local path, least of all a relative one
     for other in ["file://server/a/b.antt", "file://localhosts/a.antt"] {
         assert_eq!(uri_to_path(other), other);
@@ -1756,6 +1782,17 @@ fn uris_and_paths() {
     assert_eq!(uri_to_path("untitled:Untitled-1"), "untitled:Untitled-1");
     assert_eq!(path_to_uri("/a/b c.antt"), "file:///a/b%20c.antt");
     assert_eq!(uri_to_path(&path_to_uri("/tmp/λ.antt")), "/tmp/λ.antt");
+}
+
+/// A drive letter is part of the path: `file:///C:/dir/f.antt` and `C:\dir\f.antt` are the same file.
+#[cfg(windows)]
+#[test]
+fn a_drive_letter_is_part_of_the_path() {
+    use crate::server::{path_to_uri, uri_to_path};
+    assert_eq!(uri_to_path("file:///C:/a/b%20c.antt"), "C:/a/b c.antt");
+    assert_eq!(uri_to_path("file:///c%3A/a.antt"), "c:/a.antt");
+    assert_eq!(path_to_uri("C:\\a\\b c.antt"), "file:///C%3A/a/b%20c.antt");
+    assert_eq!(uri_to_path(&path_to_uri("C:\\a\\λ.antt")), "C:/a/λ.antt");
 }
 
 /// A library that is mounted by a relative path, as `std` in docs/primer, has the URIs that an editor gives its files.

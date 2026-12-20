@@ -32,6 +32,7 @@ pub fn outline(lang: LangItem) -> &'static str {
         BoxDyn | PinBoxDyn => "type<T0> = (non_null<u8>, non_null<()>)",
         RustBox => "type = (_)",
         ExternFn => "type<T0> = (&'_ (), phantom_data<T0>)",
+        Win64Fn => "type<T0> = (pub extern_fn<T0>)",
 
         Copy | Send | Sync | Unpin | Unconditional | OnAccount | Model | Owns | DynDrop | FnPtr =>
             "trait { }",

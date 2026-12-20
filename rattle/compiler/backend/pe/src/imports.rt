@@ -1,0 +1,149 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The `.idata` section: which functions of which DLLs the program calls.
+//!
+//! The layout follows "The .idata Section" of the PE specification, in this order:
+//!
+//! | Part                   | Bytes                                          |
+//! |------------------------|------------------------------------------------|
+//! | Import directory table | 20 for each DLL, and 20 zeros                  |
+//! | Import lookup tables   | 8 for each function, and 8 zeros, per DLL      |
+//! | Import address tables  | the same again; this is the IAT                |
+//! | Hint/name table        | a hint of 0, the name and a zero, even length  |
+//! | DLL names              | each with its zero                             |
+//!
+//! The loader overwrites the address tables with the functions' addresses. Code calls `call [rip + entry]`
+//! on the entry of `address_offset`. All the address tables lie together, so that one data directory (the IAT)
+//! covers them.
+
+use crate::format::*;
+
+/// A DLL and the functions to import from it, by name. Names are ASCII.
+#[derive(Clone, Copy)]
+pub struct Dll<'a> {
+    pub name: &'a str,
+    pub functions: &'a [&'a str],
+}
+
+/// The bytes of all lookup tables, which is also the size of all address tables.
+fn thunk_bytes(imports: &[Dll]) -> u64 {
+    let mut total = 0;
+    for dll in imports {
+        total += (dll.functions.len() as u64 + 1) * THUNK_BYTES;
+    }
+    total
+}
+
+/// A hint/name entry is a two-byte hint, the name and its zero, and a zero if that makes the size odd.
+fn entry_bytes(name: &str) -> u64 {
+    align_up(2 + name.len() as u64 + 1, 2)
+}
+
+fn hint_name_bytes(imports: &[Dll]) -> u64 {
+    let mut total = 0;
+    for dll in imports {
+        for function in dll.functions {
+            total += entry_bytes(function);
+        }
+    }
+    total
+}
+
+fn dll_name_bytes(imports: &[Dll]) -> u64 {
+    let mut total = 0;
+    for dll in imports {
+        total += dll.name.len() as u64 + 1;
+    }
+    total
+}
+
+fn directory_bytes(imports: &[Dll]) -> u64 {
+    (imports.len() as u64 + 1) * IMPORT_DIRECTORY_BYTES
+}
+
+/// The size of the section's contents, or zero if the program imports nothing.
+pub fn table_bytes(imports: &[Dll]) -> u64 {
+    if imports.is_empty() {
+        0
+    } else {
+        directory_bytes(imports) + 2 * thunk_bytes(imports) + hint_name_bytes(imports) + dll_name_bytes(imports)
+    }
+}
+
+/// Where the address tables begin in the section, and their size in bytes.
+pub fn address_tables(imports: &[Dll]) -> (u64, u64) {
+    (directory_bytes(imports) + thunk_bytes(imports), thunk_bytes(imports))
+}
+
+/// Where the entry of function number `function` of DLL number `dll` is in the section. Add the section's address.
+pub fn address_offset(imports: &[Dll], dll: usize, function: usize) -> u64
+
+{
+    let mut before = 0;
+    let mut index = 0;
+    while index < dll {
+        before += (imports[index].functions.len() as u64 + 1) * THUNK_BYTES;
+        index += 1;
+    }
+    directory_bytes(imports) + thunk_bytes(imports) + before + function as u64 * THUNK_BYTES
+}
+
+/// The section's contents, given its address in the image. An empty list gives no bytes.
+pub fn write(imports: &[Dll], section_rva: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    if imports.is_empty() {
+        return out;
+    }
+
+    let lookups = directory_bytes(imports);
+    let addresses = lookups + thunk_bytes(imports);
+    let hint_names = addresses + thunk_bytes(imports);
+    let dll_names = hint_names + hint_name_bytes(imports);
+
+    // The directory table. Time stamp and forwarder chain stay zero until the image is bound.
+    let mut lookup = lookups;
+    let mut address = addresses;
+    let mut name = dll_names;
+    for dll in imports {
+        let (lookup_rva, name_rva, address_rva) = (section_rva + lookup, section_rva + name, section_rva + address);
+        put_u32s(&mut out, &[lookup_rva as u32, 0, 0, name_rva as u32, address_rva as u32]);
+        let size = (dll.functions.len() as u64 + 1) * THUNK_BYTES;
+        lookup += size;
+        address += size;
+        name += dll.name.len() as u64 + 1;
+    }
+    put_u32s(&mut out, &[0, 0, 0, 0, 0]);
+
+    // The lookup tables, and then the address tables, which start out the same. Each entry is the address of
+    // the function's hint/name entry: bit 63 is zero, since we import by name.
+    let mut round = 0;
+    while round < 2 {
+        let mut entry = hint_names;
+        for dll in imports {
+            for function in dll.functions {
+                put_u64s(&mut out, &[section_rva + entry]);
+                entry += entry_bytes(function);
+            }
+            put_u64s(&mut out, &[0]);
+        }
+        round += 1;
+    }
+
+    for dll in imports {
+        for function in dll.functions {
+            put_u16s(&mut out, &[0]);
+            out.extend_from_slice(function.as_bytes());
+            out.push(0);
+            if function.len() % 2 == 0 {
+                out.push(0);
+            }
+        }
+    }
+
+    for dll in imports {
+        out.extend_from_slice(dll.name.as_bytes());
+        out.push(0);
+    }
+    out
+}

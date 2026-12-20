@@ -1,10 +1,10 @@
-error: a value that is passed to or from C here has a field whose layout C doesn't know
+error: a value that is passed to or from foreign code here has a field whose layout that code doesn't know
   --> transparent.rt:19:1
    |
 19 | extern "C" fn own(_: Own) {}
    | ^
 
-error: a value that is passed to or from C here has a field whose layout C doesn't know
+error: a value that is passed to or from foreign code here has a field whose layout that code doesn't know
   --> transparent.rt:21:1
    |
 21 | extern "C" fn hidden(_: Hidden) {}

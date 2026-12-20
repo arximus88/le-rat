@@ -1,0 +1,57 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `build` writes only ELF files, so it refuses `--target x86_64-windows` and says what to do instead.
+
+use cli::arguments::Arguments;
+
+fn words(all: &[&str]) -> Vec<String> {
+    all.iter().map(|it| String::from(*it)).collect()
+}
+
+/// Whether the command line is for Windows, or the message that refuses it.
+fn is_windows(all: &[String]) -> Result<bool, String> {
+    match Arguments::parse(all) {
+        Ok(arguments) => Ok(arguments.is_windows),
+        Err(message) => Err(message),
+    }
+}
+
+fn build_with(more: &[&str]) -> Vec<String> {
+    let mut all = words(&["build", "--crate-name", "app", "--output", "app", "--unproved"]);
+    all.append(&mut words(more));
+    all.append(&mut words(&["core=core/lib.rt", "app=main.rt,core"]));
+    all
+}
+
+#[test]
+fn build_refuses_the_windows_target() {
+    for level in ["", "--baseline", "-O3", "--incremental", "--watch"] {
+        let mut options = vec!["--target", "x86_64-windows"];
+        if !level.is_empty() {
+            options.push(level);
+        }
+        match is_windows(&build_with(&options)) {
+            Err(message) => {
+                assert!(message.contains("`build` writes only ELF files"), "{level}: {message}");
+                assert!(message.contains("object --baseline --target x86_64-windows"), "{level}: {message}");
+            }
+            Ok(_) => panic!("build took the Windows target with {level}"),
+        }
+    }
+}
+
+#[test]
+fn build_for_linux_is_what_it_was() {
+    assert_eq!(is_windows(&build_with(&[])), Ok(false));
+    assert_eq!(is_windows(&build_with(&["--target", "x86_64-linux"])), Ok(false));
+    assert_eq!(is_windows(&build_with(&["--target", "x86_64-linux", "-O3"])), Ok(false));
+}
+
+#[test]
+fn the_steps_that_read_source_still_take_the_windows_target() {
+    for step in ["interface", "mir", "bodies"] {
+        let all = words(&[step, "--crate-name", "app", "--output", "o", "--target", "x86_64-windows", "main.rt"]);
+        assert_eq!(is_windows(&all), Ok(true), "{step}");
+    }
+}

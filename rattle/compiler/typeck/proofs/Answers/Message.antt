@@ -112,12 +112,13 @@ message-impl-Names-pieces_of-returns known = elim known.after-match-head.branch 
   ]
   | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦ elim way.not-in-Named.branch [
     | inl way_2 ↦ grind_qf
-    | inr (inl way_2) ↦ grind_qf
-    | inr (inr way_2) ↦ grind_qf
+    | inr way_2 ↦ grind_qf
   ]
   | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦
       elim way.not-in-Named-else-head.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
   | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))) ↦
+      elim way.not-in-Named-else-head-2.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))) ↦
       elim way.not-in-Named-else-head.branch [
         | inl way_2 ↦
             let P = CanWrite known.args.self in
@@ -132,32 +133,28 @@ message-impl-Names-pieces_of-returns known = elim known.after-match-head.branch 
                   (All-cons P third [] end (All-nil P))))
         | inr way_2 ↦ grind_qf
       ]
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))) ↦
-      elim way.not-in-Named-else-head.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
   | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))))) ↦
-      elim way.match-head-else-head-2.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+      elim way.not-in-Named-else-head.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
   | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))))) ↦
-      elim way.match-head-else-head-2.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
-  | inr
-        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
-            (inl way))))))))))))))) ↦
+      elim way.match-head-else-head-3.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))))))) ↦
+      elim way.match-head-else-head-3.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))))))) ↦
       elim way.after-match-head-in-Named-2.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
-  | inr
-        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
-            (inl way)))))))))))))))) ↦
-      elim way.match-head-else-head-3.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
-  | inr
-        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
-            (inl way))))))))))))))))) ↦
-      elim way.match-head-else-head-3.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))))))))) ↦
+      elim way.match-head-else-head-4.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
   | inr
         (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
             (inl way)))))))))))))))))) ↦
-      elim way.match-head-else-head-3.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+      elim way.match-head-else-head-4.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
   | inr
-        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
-            (inr way)))))))))))))))))) ↦
-      elim way.match-head-else-head-4.branch [
+        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
+            (inl way))))))))))))))))))) ↦
+      elim way.match-head-else-head-4.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+  | inr
+        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
+            (way)))))))))))))))))))) ↦
+      elim way.match-head-else-head-5.branch [
         | inl way_2 ↦ grind_qf
         | inr (inl way_2) ↦ grind_qf
         | inr (inr way_2) ↦ grind_qf

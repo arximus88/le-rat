@@ -1,3 +1,5 @@
+# Every PR: no commit of it may add a key, token or key file (no_secrets.py).
+#
 # A PR that touches the trusted base (the paths in .github/CODEOWNERS) must say
 # why the change is sound, in a `## Soundness` section of its description.
 # It runs again when the description is edited, so adding the section is enough.
@@ -69,5 +71,13 @@ jobs:
           BASE: ${{ steps.pr.outputs.base }}
         run: |
           PR_BODY=$(jq -r '.body // ""' "$RUNNER_TEMP/pr.json")
-          export PR_BODY
+          PR_AUTHOR=$(jq -r '.user.login // ""' "$RUNNER_TEMP/pr.json")
+          export PR_BODY PR_AUTHOR
           python3 .github/scripts/trusted_base.py "$BASE" refs/pr/head
+      - name: No key, token or key file in any commit of the PR
+        env:
+          BASE: ${{ steps.pr.outputs.base }}
+        run: |
+          # The base's copy judges the PR; before the gate itself has landed there is none.
+          [ -f .github/scripts/no_secrets.py ] || { echo "::notice::no_secrets.py is not on the base yet"; exit 0; }
+          python3 -B .github/scripts/no_secrets.py "$BASE" refs/pr/head

@@ -5017,10 +5017,13 @@ fn a_run_lists_the_imports_it_took_from_the_cache() {
             .iter()
             .all(|m| !m.group_records.is_empty())
     );
+    // (a program with no build id, as the tests are on Windows, keeps no built-in modules)
+    let derive = crate::tests::has_a_build_id().then_some("Prim.Derive");
+    let imports = ["incr.Base", "incr.Defs", "incr.Mid"];
     for fin in [&warm, &from_records] {
         assert_eq!(
             fin.elaboration_from_cache(),
-            ["Prim.Derive", "incr.Base", "incr.Defs", "incr.Mid"]
+            Vec::from_iter(derive.into_iter().chain(imports))
         );
         assert!(fin.elaboration_from_records().is_empty());
         assert!(

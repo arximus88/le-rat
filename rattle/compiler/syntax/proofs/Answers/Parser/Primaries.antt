@@ -102,3 +102,9 @@ parser-primaries-prove-returns known = (grind_qf, grind)
 pub parser-primaries-tuple-returns : goal.parser-primaries-tuple-returns-goal
 unfolding tuple
 parser-primaries-tuple-returns known = (grind_qf, grind)
+
+pub parser-primaries-hinted_closure-closure-requires :
+    goal.parser-primaries-hinted_closure-closure-requires-goal
+unfolding skip
+parser-primaries-hinted_closure-closure-requires known =
+    grind_qf (closure_is_nonempty known.borrow-skip_hints.new.tokens.rest)

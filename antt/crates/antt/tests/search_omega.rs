@@ -33,7 +33,8 @@ fn project(tag: &str, text: &str) -> (PathBuf, PathBuf) {
         .join(format!("search-omega-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let at = |p: &str| root.join(p).display().to_string();
+    // (slashes: a backslash is no letter of a JSON string)
+    let at = |p: &str| root.join(p).display().to_string().replace('\\', "/");
     let project = format!(
         r#"{{ "name": "scratch", "src": ".", "native-extensions": ["nat"],
   "mounts": {{ "native": "{}", "std": "{}" }} }}"#,
@@ -543,6 +544,8 @@ fn many_splits_at_the_goal_and_at_a_part() {
 /// A call that is admitted does not pay for the words of refusals that nobody hears. In one text the goal holds a long list sixteen times by a name that a print must unfold, since
 /// a `where` block binds it, and in the other by a name that can be written. No step counts a print. Measured on release builds: 2.4 s against 0.15 s while `omega`'s first
 /// look and the early turn of `grind` printed the goal whole, and under twice the second since.
+// (unix: the shell's `times` measures the checker's processor time)
+#[cfg(unix)]
 #[test]
 fn a_goal_that_prints_long_takes_about_as_long_to_prove() {
     let seconds = |tag: &str, hidden: bool| {

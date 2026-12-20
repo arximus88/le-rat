@@ -4,7 +4,8 @@
 -- message: it has none to recurse on: no clause of it matches an argument on a constructor
 -- message: declare `k` after the block
 -- code: match-mutual-function-has-no-argument-to-recurse-on k
--- The third function bars the block (matches §11.9.2, 3); the first two, and their calls, are blameless.
+-- The third function bars the block (matches §11.9.2, 3); the first two, and their calls, are blameless. `k` calls `f`, which joins it to them: a function that no call joins is
+-- cut off from the block and admitted (accept/clauses/AMutualBlockWhoseFunctionsNoCallJoinsIsCutApart). Nothing calls `k`: it goes after the block.
 -- twin: accept/clauses/EachFunctionOfABlockRecursesOnOneOfItsArgumentsTwin.antt; its `k-c`; broken: `k-c` stands in the block
 data ℕ : Type 0 where
   zero : ℕ
@@ -18,4 +19,4 @@ abbrev mutual
   g zero    = zero
   g (suc n) = f n
   k : ℕ → ℕ
-  k n = n
+  k n = f n

@@ -4,13 +4,36 @@
 //! the renderer's `after_apply` call. Neither phase calls a renderer.
 
 use crate::signals::{Dropped, Reader, Signal, Signals};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::{Rc, Weak};
 
 /// The handle returned by [`Reactive::effect`]. Scoped to the creating graph.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EffectId {
     store: u64,
     reader: Reader,
+}
+
+// A component can leave without borrowing the graph. Record its effect
+// for removal before the next flush, including any pending run.
+pub(super) struct Watch {
+    id: EffectId,
+    removed: Weak<RefCell<Vec<EffectId>>>,
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        if let Some(removed) = self.removed.upgrade() {
+            removed.borrow_mut().push(self.id);
+        }
+    }
+}
+
+impl Watch {
+    pub(super) fn current<T>(&self, ui: &Reactive<T>) -> bool {
+        self.id.store == ui.values.store() && !ui.pending.contains(&self.id.reader)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +151,7 @@ pub struct Reactive<T> {
     memos: BTreeMap<Reader, Memo<T>>,
     effects: BTreeMap<Reader, Effect<T>>,
     pending: BTreeSet<Reader>,
+    removed: Option<Rc<RefCell<Vec<EffectId>>>>,
 }
 
 impl<T> Default for Reactive<T> {
@@ -139,6 +163,7 @@ impl<T> Default for Reactive<T> {
             memos: BTreeMap::new(),
             effects: BTreeMap::new(),
             pending: BTreeSet::new(),
+            removed: None,
         }
     }
 }
@@ -201,6 +226,24 @@ impl<T: PartialEq> Reactive<T> {
         EffectId {
             store: self.values.store(),
             reader: id,
+        }
+    }
+
+    pub(super) fn watch(
+        &mut self,
+        mut run: impl FnMut(&mut Inputs<T>) -> Option<Cleanup> + 'static,
+    ) -> Watch {
+        self.detach_removed();
+        Watch {
+            id: self.effect(move |cx| run(&mut cx.inputs)),
+            removed: Rc::downgrade(self.removed.get_or_insert_with(Rc::default)),
+        }
+    }
+
+    fn detach_removed(&mut self) {
+        let Some(removed) = &self.removed else { return };
+        for id in removed.take() {
+            self.remove_effect(id);
         }
     }
 
@@ -306,7 +349,13 @@ impl<T: PartialEq> Reactive<T> {
         let mut causes = BTreeMap::<Signal, BTreeSet<Reader>>::new();
         let mut targets = BTreeMap::<Reader, Vec<Signal>>::new();
         let mut runs = 0;
-        while let Some(&id) = self.pending.first() {
+        loop {
+            self.detach_removed();
+            // An earlier callback may have removed a component whose
+            // resource was next in line. It must not use a turn.
+            let Some(&id) = self.pending.first() else {
+                break;
+            };
             if runs == MAX_EFFECT_RUNS {
                 return Err(Error::Runaway);
             }

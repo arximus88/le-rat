@@ -1000,12 +1000,12 @@ fn an_editor_is_led_from_each_part_of_a_use_line_that_goes_through_a_row() {
         }
     };
     assert!(
-        leads_to("lib.X").ends_with("src/X.antt"),
+        std::path::Path::new(&leads_to("lib.X")).ends_with("src/X.antt"),
         "{}",
         leads_to("lib.X")
     );
     assert!(
-        leads_to("p\n").ends_with("src/D.antt"),
+        std::path::Path::new(&leads_to("p\n")).ends_with("src/D.antt"),
         "{}",
         leads_to("p\n")
     );

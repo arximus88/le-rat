@@ -91,8 +91,11 @@ impl_item_agrees = by_steps impl_item_steps (as_a Sort.declaration) G.impl impl_
 impl_item_fitting : Fitting impl_item_steps (one_of Sort.declaration)
 unfolding part_fits
 impl_item_fitting text before =
-    (λ found. (refl,
-        λ generics rest kept.
+    (λ found. (λ has_generics. (refl,
+          λ generics rest kept.
+            (λ has_sign known. (λ is_named. grind_qf steps 10000000, λ is_other. grind_qf),
+              λ no_sign known. (λ is_named. grind_qf steps 10000000, λ is_other. grind_qf))),
+        λ no_generics. λ no_token.
           (λ has_sign known. (λ is_named. grind_qf steps 10000000, λ is_other. grind_qf),
             λ no_sign known. (λ is_named. grind_qf steps 10000000, λ is_other. grind_qf))),
       λ _. tt)

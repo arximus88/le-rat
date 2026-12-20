@@ -6705,7 +6705,7 @@ mod header_tests {
     /// The build's stamp joins a hash of the sources with the executable's build id, and
     /// the hash covers this crate and the workspace crates it depends on, as `build.rs` reads
     /// them off the manifests: a new one changes this list, to be renewed knowingly.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn the_build_stamp_names_sources_and_executable() {
         let (stamp, unidentified) = build_stamp();
@@ -6721,9 +6721,17 @@ mod header_tests {
             "{stamp}"
         );
         assert!(kernel_id().ends_with(stamp.as_str()));
+        // (on macOS the build id is read through antt-process-sys, so the crate depends on it there)
+        let sys = if cfg!(target_os = "macos") {
+            "antt-process-sys,"
+        } else {
+            ""
+        };
         assert_eq!(
             SOURCE_STAMP_CRATES,
-            "antt-appendvec,antt-bytes,antt-elab,antt-formats,antt-ide,antt-judge,antt-matches,antt-refiner,antt-tactics,antt-terms,antt-text,antt-tree,antt-values",
+            format!(
+                "antt-appendvec,antt-bytes,antt-elab,antt-formats,antt-ide,antt-judge,antt-matches,{sys}antt-refiner,antt-tactics,antt-terms,antt-text,antt-tree,antt-values"
+            ),
             "the crates build.rs hashed: this crate and its workspace dependencies, transitively, by the manifests"
         );
     }

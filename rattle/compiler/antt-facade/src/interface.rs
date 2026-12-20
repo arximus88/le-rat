@@ -20,6 +20,7 @@ use std::fs::File;
 use std::io;
 use std::io::Read;
 use std::ops::Range;
+#[cfg(unix)]
 use std::os::unix::fs::FileExt;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -186,6 +187,36 @@ impl Bytes for Stored {
 
     fn read(&self, to: &mut [u8], at: usize) -> io::Result<()> {
         self.file.read_exact_at(to, self.start + at as u64)
+    }
+}
+
+/// Fills `to` from position `at` on, by calls of `read_at`. A call may give fewer bytes than `to` has room for, and gives 0 at
+/// the end of the file, which is an error here since `to` is not full.
+#[cfg(any(windows, test))]
+fn read_exact_with(
+    mut read_at: impl FnMut(&mut [u8], u64) -> io::Result<usize>,
+    mut to: &mut [u8],
+    mut at: u64,
+) -> io::Result<()> {
+    while !to.is_empty() {
+        match read_at(to, at)? {
+            0 => return Err(io::ErrorKind::UnexpectedEof.into()),
+            n => (to, at) = (&mut to[n..], at + n as u64),
+        }
+    }
+    Ok(())
+}
+
+/// What `std::os::unix::fs::FileExt` has, for Windows. A read there moves the file's own place too, by which nothing goes here.
+#[cfg(windows)]
+trait ReadAt {
+    fn read_exact_at(&self, to: &mut [u8], at: u64) -> io::Result<()>;
+}
+
+#[cfg(windows)]
+impl ReadAt for File {
+    fn read_exact_at(&self, to: &mut [u8], at: u64) -> io::Result<()> {
+        read_exact_with(|part, at| std::os::windows::fs::FileExt::seek_read(self, part, at), to, at)
     }
 }
 
@@ -419,5 +450,78 @@ impl Archive for Interface {
 
     fn has_rests(&self) -> bool {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Bytes, Stored, read_exact_with};
+    use std::io;
+
+    /// A reader of `data` that gives at most `most` bytes a call, as Windows may, and notes where each call read.
+    fn pieces(data: &[u8], most: usize, places: &mut Vec<u64>) -> impl FnMut(&mut [u8], u64) -> io::Result<usize> {
+        move |to: &mut [u8], at: u64| {
+            places.push(at);
+            let rest = data.get(at as usize..).unwrap_or(&[]);
+            let n = rest.len().min(to.len()).min(most);
+            to[..n].copy_from_slice(&rest[..n]);
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn a_read_in_pieces_goes_on_where_the_last_one_stopped() {
+        let data: Vec<u8> = (0..20).collect();
+        let (mut to, mut places) = ([0u8; 8], Vec::new());
+        read_exact_with(pieces(&data, 3, &mut places), &mut to, 5).unwrap();
+        assert_eq!(to, [5, 6, 7, 8, 9, 10, 11, 12]);
+        assert_eq!(places, [5, 8, 11]);
+    }
+
+    #[test]
+    fn a_short_read_is_not_the_end() {
+        let data: Vec<u8> = (0..20).collect();
+        let (mut to, mut places) = ([0u8; 4], Vec::new());
+        read_exact_with(pieces(&data, 1, &mut places), &mut to, 16).unwrap();
+        assert_eq!(to, [16, 17, 18, 19]);
+        assert_eq!(places, [16, 17, 18, 19]);
+    }
+
+    #[test]
+    fn the_end_of_the_file_before_the_buffer_is_full_is_an_error() {
+        let data: Vec<u8> = (0..10).collect();
+        let (mut to, mut places) = ([0u8; 8], Vec::new());
+        let error = read_exact_with(pieces(&data, 3, &mut places), &mut to, 6).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+    }
+
+    #[test]
+    fn an_empty_buffer_reads_nothing() {
+        let mut places = Vec::new();
+        read_exact_with(pieces(&[], 3, &mut places), &mut [], 7).unwrap();
+        assert!(places.is_empty());
+    }
+
+    #[test]
+    fn a_stored_range_of_a_real_file_reads_its_own_bytes() {
+        let path = std::env::temp_dir().join(format!("antt-facade-stored-{}", std::process::id()));
+        let data: Vec<u8> = (0..100).collect();
+        std::fs::write(&path, &data).unwrap();
+        let name = path.to_str().unwrap();
+
+        let stored = Stored::open(name, 10, 50).unwrap();
+        let mut to = [0u8; 20];
+        stored.read(&mut to, 5).unwrap();
+        assert_eq!(to.to_vec(), data[15..35]);
+
+        // The range may reach the last byte of the file.
+        let mut last = [0u8; 1];
+        Stored::open(name, 10, 90).unwrap().read(&mut last, 89).unwrap();
+        assert_eq!(last, [99]);
+        // Past the end of the file, the read fails and does not give zeros.
+        let mut beyond = [0u8; 4];
+        let error = Stored::open(name, 10, 90).unwrap().read(&mut beyond, 88).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+        std::fs::remove_file(&path).unwrap();
     }
 }

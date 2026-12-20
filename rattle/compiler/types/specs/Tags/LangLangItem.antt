@@ -178,6 +178,7 @@ the_tag Own.EqForFnPtr = 168
 the_tag Own.PartialOrdForFnPtr = 169
 the_tag Own.OrdForFnPtr = 170
 the_tag Own.HashForFnPtr = 171
+the_tag Own.Win64Fn = 172
 
 abbrev pub the_type {𝓁} : Tagged
 the_type = record { Denot = Values; tag = the_tag }

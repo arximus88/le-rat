@@ -1,0 +1,24 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Windows, as `std` sees it: the functions that it calls, the types and numbers that they use, and the helpers that
+//! every part of the Windows layer needs. Only the Windows target reads this file (see `os.windows.rt`).
+//!
+//! Nothing in here makes a decision about files, threads or time. It says what Windows offers and how to read what it
+//! answers. A DLL is one module with one `unsafe extern "win64"` block, and a function's doc names the page of
+//! Microsoft's documentation that its declaration follows. Nothing here has a contract, and nothing is proved: the
+//! declarations are assumed to be Windows' (`windows-sdk/check.py` compares them with the SDK's headers).
+
+pub mod bcryptprimitives;
+pub mod consts;
+pub mod env;
+pub mod error;
+pub mod files;
+pub mod handle;
+pub mod iphlpapi;
+pub mod kernel32;
+pub mod streams;
+pub mod threads;
+pub mod types;
+pub mod wide;
+pub mod ws2_32;

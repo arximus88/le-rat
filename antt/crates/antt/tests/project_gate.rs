@@ -63,6 +63,11 @@ const ELSEWHERE: &[(&str, &str, &str)] = &[
         "src/Holes.antt is unfinished on purpose; the other files are held to be admitted in full",
     ),
     (
+        "docs/callers-example",
+        "callers_example.rs, the_callers_see_what_the_example_s_table_says",
+        "one declaration has a hole on purpose and one caller is wrong by its type on purpose; each row of the table in its header is held",
+    ),
+    (
         "tools/second-reading/controls",
         "tools/second-reading/run.py, a step of the whole gate",
         "one declaration has a hole on purpose; the others are held to be admitted",
@@ -201,9 +206,11 @@ fn every_project_is_held_to_something() {
     let mut here: Vec<String> = Vec::new();
     for file in &files {
         let folder = file.parent().expect("a file lies in a folder");
+        // (the entries of ELSEWHERE and STEP_LIMITS are written with `/`, which Windows does not print)
         let shown = (folder.strip_prefix(&root).expect("found below it"))
             .display()
-            .to_string();
+            .to_string()
+            .replace('\\', "/");
         let listed = ELSEWHERE.iter().position(|(entry, _, _)| {
             *entry == shown || (entry.ends_with('/') && shown.starts_with(entry))
         });

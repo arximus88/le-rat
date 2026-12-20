@@ -3,11 +3,19 @@
 
 from RattleGenerated.Prelude use ThisTarget
 mod Code {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+from Prim.Native.Nat use ℕ, ◌-◌
 use Rattle.adapters.crate.needs {𝓁} as goal
 use Rattle.goal_lemmas.specs.Loops as loops
+from native.Bool use eqb
+from std.Bool use true
 from std.List use ◌∷◌
 from std.Path use ◌≡◌
+
+-- Binding the one open label closes it: `without label (label ∷ [])` is `[]` only if `eqb label label`.
+pub eqb-refl : (n : ℕ) → eqb n n ≡ true
+eqb-refl n = grind_qf
+
+pub ruleset labels = (eqb-refl)
 
 pub code-assemble-loop-step-preserved : goal.code-assemble-loop-step-preserved-goal
 code-assemble-loop-step-preserved known =
@@ -15,7 +23,7 @@ code-assemble-loop-step-preserved known =
     let step-steps : known.loop-step.step-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step step-loop step-steps grind_qf
+    loops.counted_step step-loop step-steps (grind labels)
 
 pub code-impl-Adapter-a-pass_arguments-copy-preserved :
     goal.code-impl-Adapter-a-pass_arguments-copy-preserved-goal

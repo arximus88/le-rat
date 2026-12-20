@@ -53,7 +53,7 @@ abbrev pub eat : TokenKind → Rule
 eat kind = after kind nothing ∣ nothing
 
 abbrev pub hints : Rule
-hints = at Pound ⇒ skip_hints false ∣ nothing
+hints = at Pound ⇒ skip_hints false false ∣ nothing
 
 abbrev pub expect : TokenKind → Rule
 expect kind = after kind nothing ∣ fail

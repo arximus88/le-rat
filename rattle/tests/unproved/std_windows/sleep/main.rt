@@ -1,0 +1,104 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Runs the plain code of `std::os::windows::threads::pure`: what a `timespec` asks for, in the 100 ns ticks of a
+//! waitable timer, in the milliseconds of `Sleep`, and in the counts of `QueryPerformanceCounter`. The test script
+//! copies `pure.rt` next to this file, as a module. It returns the number of the first check that fails, and 0 if all
+//! pass.
+mod pure;
+use pure::{counts_of, due_time, milliseconds_of, sleep_step, ticks_of, MOST_MILLISECONDS, MOST_TICKS};
+
+fn main() -> u8 {
+    // Zero asks for nothing, and one nanosecond rounds up to one tick, so a sleep is never short.
+    if ticks_of(0, 0) != 0 {
+        return 1;
+    }
+    if ticks_of(0, 1) != 1 {
+        return 2;
+    }
+    if ticks_of(0, 100) != 1 || ticks_of(0, 101) != 2 {
+        return 3;
+    }
+    if ticks_of(0, 999_999_999) != 10_000_000 {
+        return 4;
+    }
+    // 50 ms is 500,000 ticks; one second and a half is 15,000,000.
+    if ticks_of(0, 50_000_000) != 500_000 {
+        return 5;
+    }
+    if ticks_of(1, 500_000_000) != 15_000_000 {
+        return 6;
+    }
+    // What Linux refuses: a nanosecond count of one second or more, and a negative second count (-1 as bits).
+    if ticks_of(0, 1_000_000_000) != -22 {
+        return 7;
+    }
+    if ticks_of(1, u64::MAX) != -22 {
+        return 8;
+    }
+    if ticks_of(u64::MAX, 0) != -22 {
+        return 9;
+    }
+    if ticks_of(1 << 63, 0) != -22 {
+        return 10;
+    }
+    // Too long for a due time: cut, never negative and never wrapped.
+    if ticks_of((1 << 63) - 1, 0) != MOST_TICKS as i64 {
+        return 11;
+    }
+    if ticks_of(1_000_000_000_000, 999_999_999) != MOST_TICKS as i64 {
+        return 12;
+    }
+    // The largest that fits is not cut: 922,337,203,685 s is 9.22337203685e18 ticks, under i64::MAX.
+    if ticks_of(922_337_203_685, 0) != 9_223_372_036_850_000_000 {
+        return 13;
+    }
+
+    // The due time is negative (relative), and exactly the tick count.
+    if due_time(1) != -1 || due_time(500_000) != -500_000 {
+        return 14;
+    }
+    if due_time(MOST_TICKS) != -(i64::MAX) {
+        return 15;
+    }
+
+    // Milliseconds for `Sleep`, rounded up.
+    if milliseconds_of(1) != 1 || milliseconds_of(10_000) != 1 || milliseconds_of(10_001) != 2 {
+        return 16;
+    }
+    if milliseconds_of(500_000) != 50 {
+        return 17;
+    }
+    if sleep_step(5) != 5 || sleep_step(MOST_MILLISECONDS) != 0xFFFF_FFFE as u32 {
+        return 18;
+    }
+    if sleep_step(MOST_MILLISECONDS + 1) != 0xFFFF_FFFE as u32 || sleep_step(u64::MAX) != 0xFFFF_FFFE as u32 {
+        return 19;
+    }
+
+    // Counts of the performance counter, rounded up: at 10 MHz a tick is a count, at 1 GHz it is 100, and at 3.2 GHz 320.
+    if counts_of(1, 10_000_000) != 1 || counts_of(500_000, 10_000_000) != 500_000 {
+        return 20;
+    }
+    if counts_of(1, 1_000_000_000) != 100 || counts_of(500_000, 1_000_000_000) != 50_000_000 {
+        return 21;
+    }
+    if counts_of(15_000_000, 3_200_000_000) != 4_800_000_000 {
+        return 22;
+    }
+    // A rate of 1 kHz: 50 ms is 50 counts, and one tick (100 ns) rounds up to one count.
+    if counts_of(500_000, 1000) != 50 || counts_of(1, 1000) != 1 {
+        return 23;
+    }
+    // A long wait does not overflow in the middle: one day at 3.2 GHz, and a very fast counter.
+    if counts_of(864_000_000_000, 3_200_000_000) != 276_480_000_000_000 {
+        return 24;
+    }
+    if counts_of(5, 2_000_000_000_000) < 1_000_000 {
+        return 25;
+    }
+    if counts_of(MOST_TICKS, u64::MAX) != u64::MAX {
+        return 26;
+    }
+    0
+}

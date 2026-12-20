@@ -1,0 +1,15 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `iphlpapi.dll`: the machine's network settings, here the DNS servers that `/etc/resolv.conf` gives on Linux. The doc
+//! of the function names the page of Microsoft's documentation that the declaration follows.
+
+use crate::os::windows::types::FixedInfo;
+
+unsafe extern "win64" {
+    /// win32/api/iphlpapi/nf-iphlpapi-getnetworkparams. Gives a Win32 error code (0 for success), not a `BOOL`:
+    /// `ERROR_BUFFER_OVERFLOW` with the size needed in `size` means to call again with a bigger buffer (`info` is
+    /// followed by the list's nodes in the same buffer). The servers are `dns_server_list`, as a list that ends with a
+    /// null `next`; they are IPv4 only.
+    pub fn GetNetworkParams(info: *mut FixedInfo, size: *mut u32) -> u32;
+}

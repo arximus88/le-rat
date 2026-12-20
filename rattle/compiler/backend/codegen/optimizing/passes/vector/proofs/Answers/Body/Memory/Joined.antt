@@ -60,6 +60,29 @@ two_at_least x fits = elim fits.0 [ inl two ↦ omega | inr four ↦ omega ]
 four_of : (x : Waiting) → ItemFits x → (x.all ≡ 2 → ⊥) → x.all ≡ 4
 four_of x fits other = elim fits.0 [ inl two ↦ absurd (other two) | inr four ↦ four ]
 
+-- Parts 1, 2 and 3 are asked for by `lanes_at`: an item has at least two places, and a third or
+-- fourth one only if it has four.
+pub body-memory-joined-lanes_at-b-requires : goal.body-memory-joined-lanes_at-b-requires-goal
+body-memory-joined-lanes_at-b-requires known =
+    let x = known.args.x in
+    let W = known.requires.1 in
+    let two = two_at_least x W.0 in
+    (omega, has_part known.args.body.old x 1 W omega)
+
+pub body-memory-joined-lanes_at-c-requires : goal.body-memory-joined-lanes_at-c-requires-goal
+body-memory-joined-lanes_at-c-requires known =
+    let x = known.args.x in
+    let W = known.requires.1 in
+    let four = four_of x W.0 known.if-all-eq2.is in
+    (omega, has_part known.args.body.old x 2 W omega)
+
+pub body-memory-joined-lanes_at-d-requires : goal.body-memory-joined-lanes_at-d-requires-goal
+body-memory-joined-lanes_at-d-requires known =
+    let x = known.args.x in
+    let W = known.requires.1 in
+    let four = four_of x W.0 known.if-all-eq2.is in
+    (omega, has_part known.args.body.old x 3 W omega)
+
 pub body-memory-joined-zipped-requires : goal.body-memory-joined-zipped-requires-goal
 body-memory-joined-zipped-requires known =
     let b = known.args.body.old in

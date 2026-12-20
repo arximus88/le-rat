@@ -11,7 +11,15 @@ use std::process::{Command, Output};
 /// Runs antt with a cache directory that does not exist, so that the caller's own is not touched.
 fn antt(args: &[&str]) -> Output {
     Command::new(common::antt_program())
-        .env("ANTT_CACHE_DIR", "/nonexistent/antt-cli-flags")
+        // (a path that is absolute where it is read: a drive letter is needed on Windows)
+        .env(
+            "ANTT_CACHE_DIR",
+            if cfg!(windows) {
+                "Z:/nonexistent/antt-cli-flags"
+            } else {
+                "/nonexistent/antt-cli-flags"
+            },
+        )
         .args(args)
         .output()
         .expect("antt runs")

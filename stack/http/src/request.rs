@@ -10,7 +10,12 @@
 //! `Content-Length` beside a `Transfer-Encoding`, `Transfer-Encoding` in
 //! HTTP/1.0, `chunked` twice or not last) is refused, and a coding other
 //! than `chunked` is not supported, so a proxy in front of us and we can
-//! never disagree about where the body ends (RFC 9112 section 6.3).
+//! never disagree about where the body ends (RFC 9112 section 6.3); an
+//! HTTP/1.1 request with no `Host` field, any request with two, and any
+//! request whose `Host` value is not a host with an optional port, are
+//! refused (RFC 9112 section 3.2). A target in absolute form
+//! (`GET http://a/b`) is refused as well, as is `*`: only a path is read, so
+//! no `Host` is ever overridden by a target.
 
 /// The longest head we read, blank line included.
 pub const MAX_HEAD: usize = 16 * 1024;
@@ -85,6 +90,7 @@ pub fn parse(input: &[u8]) -> Result<Parsed, Refused> {
     };
     let request = Request { method: method.to_string(), path, query, version, headers };
     request.framing()?;
+    request.check_host()?;
     Ok(Parsed::Done(request, end))
 }
 
@@ -103,6 +109,40 @@ impl Request {
                 name.eq_ignore_ascii_case("connection")
                     && value.split(',').any(|item| item.trim_matches(|c| c == ' ' || c == '\t').eq_ignore_ascii_case("close"))
             })
+    }
+
+    /// Whether the client waits for `100 Continue` before it sends the body:
+    /// an HTTP/1.1 request whose `Expect` fields list `100-continue`, in any
+    /// case (RFC 9110 section 10.1.1). HTTP/1.0 has no interim answers, so
+    /// there the field is ignored, as that section requires.
+    pub fn expects_continue(&self) -> bool {
+        self.version == (1, 1)
+            && self.headers.iter().any(|(name, value)| {
+                name.eq_ignore_ascii_case("expect")
+                    && value.split(',').any(|item| item.trim_matches(|c| c == ' ' || c == '\t').eq_ignore_ascii_case("100-continue"))
+            })
+    }
+
+    /// RFC 9112 section 3.2: a server must answer 400 to an HTTP/1.1 request
+    /// with no `Host` field, to any request with more than one, and to any
+    /// request whose `Host` value is invalid. HTTP/1.0 may leave it out.
+    ///
+    /// The value is `uri-host [ ":" port ]` (RFC 9110 section 7.2), and may
+    /// be empty. Stricter than RFC 3986 section 3.2.2 on purpose, as the
+    /// grammar in `rattle/examples/http` is (`Host.antt`): a name is letters,
+    /// digits and `- . _ ~`, with no percent escapes and no sub-delimiters,
+    /// which fits every DNS name and IPv4 address and leaves out the bytes
+    /// (`@ , ; \ %`, blanks) that host confusion attacks rely on. An
+    /// IP-literal is `[`, hex digits, `:` and `.`, then `]`; its groups are
+    /// not checked, and IPvFuture is refused.
+    fn check_host(&self) -> Result<(), Refused> {
+        let mut hosts = self.headers.iter().filter(|(n, _)| n.eq_ignore_ascii_case("host"));
+        match (hosts.next(), hosts.next()) {
+            (None, _) if self.version == (1, 1) => Err(Refused::Malformed),
+            (None, _) => Ok(()),
+            (Some((_, value)), None) if is_host_value(value.as_bytes()) => Ok(()),
+            _ => Err(Refused::Malformed),
+        }
     }
 
     /// How the body ends (RFC 9112 section 6.3). `Transfer-Encoding` is
@@ -164,6 +204,22 @@ fn find_blank_line(input: &[u8]) -> Option<usize> {
 fn is_token(s: &str) -> bool {
     !s.is_empty()
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+}
+
+/// `Host = uri-host [ ":" port ]`, as `check_host` reads it.
+fn is_host_value(value: &[u8]) -> bool {
+    let is_name = |b: &u8| b.is_ascii_alphanumeric() || b"-._~".contains(b);
+    let is_address = |b: &u8| b.is_ascii_hexdigit() || *b == b':' || *b == b'.';
+    // `[:digits]` or nothing; the port may be empty (`port = *DIGIT`).
+    let is_port_part = |rest: &[u8]| rest.is_empty() || (rest[0] == b':' && rest[1..].iter().all(u8::is_ascii_digit));
+    match value.first() {
+        None => true,
+        Some(b'[') => {
+            let inner = value[1..].iter().take_while(|b| is_address(b)).count();
+            inner > 0 && value.get(inner + 1) == Some(&b']') && is_port_part(&value[inner + 2..])
+        }
+        Some(_) => is_port_part(&value[value.iter().take_while(|b| is_name(b)).count()..]),
+    }
 }
 
 fn request_line(line: &str) -> Result<(&str, &str, (u8, u8)), Refused> {

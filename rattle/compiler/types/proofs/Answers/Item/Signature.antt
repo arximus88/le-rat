@@ -296,6 +296,29 @@ item-signature-impl-Encode-for-Signature-decode-returns-in_err-decode-11 known =
 pub item-signature-impl-Encode-for-Signature-decode-returns-in_err-decode-12 :
     goal.item-signature-impl-Encode-for-Signature-decode-returns-in_err-decode-12-goal
 item-signature-impl-Encode-for-Signature-decode-returns-in_err-decode-12 known =
+    bridge.but known.args.input.new (
+      simp known.end-input
+        (Reads-bind _
+            (rw known.in_ok-decode.is at (
+              (simp known.end-input at
+                (bridge.beside known.args.input.new known.decode.ensures.value)).0))
+            (Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
+                Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
+                  Reads-bind _ (rw known.in_ok-decode-4.is at known.decode-4.ensures.value) (
+                    Reads-bind _ (rw known.in_ok-decode-5.is at known.decode-5.ensures.value) (
+                      Reads-bind _ (rw known.in_ok-decode-6.is at known.decode-6.ensures.value) (
+                        Reads-bind _ (rw known.in_ok-decode-7.is at known.decode-7.ensures.value) (
+                          Reads-bind _ (rw known.in_ok-decode-8.is at known.decode-8.ensures.value)
+                            (Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value)
+                              (Reads-bind _ (rw known.in_ok-decode-10.is at known.decode-10.ensures.value)
+                                (Reads-bind _ (rw known.in_ok-decode-11.is at known.decode-11.ensures.value)
+                                  (Reads-bind_fails _ (rw known.in_err-decode-12.is at known.decode-12.ensures.value)
+                                    (grind_qf)))))))))))),
+          refl))
+
+pub item-signature-impl-Encode-for-Signature-decode-returns-in_err-decode-13 :
+    goal.item-signature-impl-Encode-for-Signature-decode-returns-in_err-decode-13-goal
+item-signature-impl-Encode-for-Signature-decode-returns-in_err-decode-13 known =
     Reads-bind _ (rw known.in_ok-decode.is at known.decode.ensures.value) (
       Reads-bind _ (rw known.in_ok-decode-2.is at known.decode-2.ensures.value) (
         Reads-bind _ (rw known.in_ok-decode-3.is at known.decode-3.ensures.value) (
@@ -307,9 +330,9 @@ item-signature-impl-Encode-for-Signature-decode-returns-in_err-decode-12 known =
                     Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value) (
                       Reads-bind _ (rw known.in_ok-decode-10.is at known.decode-10.ensures.value) (
                         Reads-bind _ (rw known.in_ok-decode-11.is at known.decode-11.ensures.value)
-                          (Reads-bind_fails _
-                            (rw known.in_err-decode-12.is at known.decode-12.ensures.value)
-                            grind_qf)))))))))))
+                          (Reads-bind _ (rw known.in_ok-decode-12.is at known.decode-12.ensures.value)
+                            (Reads-bind_fails _ (rw known.in_err-decode-13.is at known.decode-13.ensures.value)
+                              (grind_qf)))))))))))))
 
 pub item-signature-impl-Encode-for-Signature-decode-returns :
     goal.item-signature-impl-Encode-for-Signature-decode-returns-goal
@@ -325,9 +348,9 @@ item-signature-impl-Encode-for-Signature-decode-returns known =
                     Reads-bind _ (rw known.in_ok-decode-9.is at known.decode-9.ensures.value) (
                       Reads-bind _ (rw known.in_ok-decode-10.is at known.decode-10.ensures.value) (
                         Reads-bind _ (rw known.in_ok-decode-11.is at known.decode-11.ensures.value)
-                          (Reads-bind _
-                            (rw known.in_ok-decode-12.is at known.decode-12.ensures.value)
-                            (Reads-return _ refl refl))))))))))))
+                          (Reads-bind _ (rw known.in_ok-decode-12.is at known.decode-12.ensures.value)
+                            (Reads-bind _ (rw known.in_ok-decode-13.is at known.decode-13.ensures.value)
+                              (Reads-return _ refl refl)))))))))))))
 
 pub item-signature-impl-Encode-for-Signature-encode-returns :
     goal.item-signature-impl-Encode-for-Signature-encode-returns-goal
@@ -343,5 +366,6 @@ item-signature-impl-Encode-for-Signature-encode-returns known =
                     Writes-bind _ known.encode-9.ensures.value (
                       Writes-bind _ known.encode-10.ensures.value (
                         Writes-bind _ known.encode-11.ensures.value (
-                          Writes-bind _ known.encode-12.ensures.value
-                            (Writes-return _ refl refl))))))))))))
+                          Writes-bind _ known.encode-12.ensures.value (
+                            Writes-bind _ known.encode-13.ensures.value (
+                              Writes-return _ refl refl)))))))))))))

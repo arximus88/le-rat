@@ -1,6 +1,8 @@
 //! Reading an answer: the head, where its body ends, and chunked coding.
 //!
-//! Owns: `parse_head`, `framing` and `Chunked`, over bytes already read.
+//! Owns: `parse_head`, `framing`, and the limits and error names for the
+//! chunked decoder, over bytes already read. The decoder is `http::chunked`,
+//! the same one the server uses.
 //! Never absorbs: reading the socket or the clock, which is `lib.rs`.
 //! The properties it keeps, tested in `tests.rs`: a head is accepted only
 //! when it is complete and well formed, and one over `max_head` bytes or
@@ -10,10 +12,14 @@
 //! else the connection's end; a `Content-Length` beside `Transfer-Encoding`,
 //! two different ones, a bad one or any other transfer coding is refused, so
 //! nobody in front of us and we can disagree about where the body ends;
-//! chunk sizes are checked for overflow, extensions are ignored, trailers
-//! are read and dropped, and body, framing lines and trailers have limits.
+//! a chunked body is decoded by `http::chunked::Decoder` (its own docs list
+//! what it keeps), under the caller's `Options`: `max_body` for the data,
+//! `max_head` for a size line and for the trailer section, `max_headers` for
+//! the trailer fields; a body made of tiny chunks in long size lines is
+//! refused as the decoder's fixed excess rule says.
 
 use crate::{Error, Options};
+use http::chunked::{self, Limits};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Head {
@@ -136,105 +142,25 @@ pub fn framing(method: &str, head: &Head, options: &Options) -> Result<Framing, 
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum State {
-    Size,
-    Extension,
-    SizeLf,
-    Data(usize),
-    DataCr,
-    DataLf,
-    Trailer,
-    TrailerLine,
-    TrailerLf,
-    EndLf,
-    Done,
+/// The limits for `http::chunked::Decoder` that the caller's `options` give:
+/// `max_body` for the data, `max_head` for a chunk size line and for the
+/// whole trailer section, `max_headers` for the trailer fields. What the
+/// options have no field for (the excess that size lines may add up to) is
+/// the decoder's own, `http::chunked::MAX_EXCESS`.
+pub fn chunk_limits(options: &Options) -> Limits {
+    Limits {
+        max_body: options.max_body,
+        max_line: options.max_head,
+        max_trailer_bytes: options.max_head,
+        max_trailers: options.max_headers,
+    }
 }
 
-/// A chunked body being decoded, a few bytes or many at a time.
-pub struct Chunked {
-    state: State,
-    size: usize,
-    /// Bytes of the size line, or of the whole trailer section.
-    line: usize,
-    trailers: usize,
-    limits: Options,
-    pub body: Vec<u8>,
-}
-
-impl Chunked {
-    pub fn new(limits: &Options) -> Chunked {
-        Chunked { state: State::Size, size: 0, line: 0, trailers: 0, limits: *limits, body: Vec::new() }
-    }
-
-    pub fn is_done(&self) -> bool {
-        self.state == State::Done
-    }
-
-    /// Takes the next bytes. Bytes after the end are left unread.
-    pub fn feed(&mut self, input: &[u8]) -> Result<(), Error> {
-        let mut i = 0;
-        while i < input.len() && !self.is_done() {
-            if let State::Data(left) = self.state {
-                let n = left.min(input.len() - i);
-                self.body.extend_from_slice(&input[i..i + n]);
-                i += n;
-                self.state = if n == left { State::DataCr } else { State::Data(left - n) };
-            } else {
-                self.step(input[i])?;
-                i += 1;
-            }
-        }
-        Ok(())
-    }
-
-    fn step(&mut self, b: u8) -> Result<(), Error> {
-        let bad = Error::Malformed("the chunked coding");
-        self.line += 1;
-        if self.line > self.limits.max_head {
-            return Err(Error::TooLarge("a chunk size line or the trailers"));
-        }
-        self.state = match (self.state, b) {
-            (State::Size, _) if b.is_ascii_hexdigit() => {
-                let digit = (b as char).to_digit(16).unwrap_or(0) as usize;
-                self.size = self.size.checked_mul(16).and_then(|s| s.checked_add(digit)).ok_or(Error::TooLarge("a chunk"))?;
-                if self.size > self.limits.max_body - self.body.len() {
-                    return Err(Error::TooLarge("the body"));
-                }
-                State::Size
-            }
-            // `line > 1`: at least one digit came first. BWS before `;` is allowed.
-            (State::Size, b';' | b' ' | b'\t') if self.line > 1 => State::Extension,
-            (State::Size, b'\r') if self.line > 1 => State::SizeLf,
-            (State::Extension, b'\r') => State::SizeLf,
-            (State::Extension, b'\n') => return Err(bad),
-            (State::Extension, _) => State::Extension,
-            (State::SizeLf, b'\n') if self.size > 0 => State::Data(std::mem::take(&mut self.size)),
-            (State::SizeLf, b'\n') => {
-                self.line = 0;
-                State::Trailer
-            }
-            (State::DataCr, b'\r') => State::DataLf,
-            (State::DataLf, b'\n') => {
-                self.line = 0;
-                State::Size
-            }
-            (State::Trailer, b'\r') => State::EndLf,
-            (State::Trailer, b'\n') => return Err(bad),
-            (State::Trailer, _) => {
-                self.trailers += 1;
-                if self.trailers > self.limits.max_headers {
-                    return Err(Error::TooLarge("the trailers"));
-                }
-                State::TrailerLine
-            }
-            (State::TrailerLine, b'\r') => State::TrailerLf,
-            (State::TrailerLine, b'\n') => return Err(bad),
-            (State::TrailerLine, _) => State::TrailerLine,
-            (State::TrailerLf, b'\n') => State::Trailer,
-            (State::EndLf, b'\n') => State::Done,
-            _ => return Err(bad),
-        };
-        Ok(())
+/// What a refusal by the chunked decoder is called here.
+pub fn chunk_error(error: chunked::Error) -> Error {
+    match error {
+        chunked::Error::Malformed => Error::Malformed("the chunked coding"),
+        chunked::Error::BodyTooLarge => Error::TooLarge("the body"),
+        chunked::Error::LineTooLong => Error::TooLarge("a chunk size line or the trailers"),
     }
 }

@@ -1,0 +1,72 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+#[repr(C)]
+struct Holder<T>(T);
+
+unsafe extern "win64" {
+    fn holds(holder: Holder<Option<u8>>);
+    fn risky();
+}
+
+extern "win64" fn callback() {}
+
+extern "C" fn c_callback() {}
+
+fn as_c() -> extern "C" fn() {
+    callback
+}
+
+fn as_win64() -> extern "win64" fn() {
+    c_callback
+}
+
+fn as_plain() -> fn() {
+    callback
+}
+
+fn as_safe() -> extern "win64" fn() {
+    risky
+}
+
+fn unmarked(pointer: unsafe extern "win64" fn()) {
+    pointer();
+}
+
+fn by_value<T>(pointer: extern "win64" fn(Holder<T>), value: T) {
+    pointer(Holder(value));
+}
+
+fn dangles(pointer: extern "win64" fn(&u8) -> &u8) -> &'static u8 {
+    let local = 0;
+    pointer(&local)
+}
+
+// A program can't name the pointer's one field, as it can't name a `PinRef`'s. These would give a win64 pointer's
+// address to code that calls it with the C convention, or the other way round.
+fn reads_field(pointer: extern "win64" fn(u64) -> u64) -> extern "C" fn(u64) -> u64 {
+    pointer.0
+}
+
+fn reads_field_by_reference(pointer: &extern "win64" fn(u64) -> u64) -> extern "C" fn(u64) -> u64 {
+    pointer.0
+}
+
+fn writes_field(mut pointer: extern "win64" fn(u64) -> u64, other: extern "C" fn(u64) -> u64) {
+    pointer.0 = other;
+}
+
+fn writes_field_by_reference(
+    pointer: &mut extern "win64" fn(u64) -> u64,
+    other: extern "C" fn(u64) -> u64,
+) {
+    pointer.0 = other;
+}
+
+fn casts_to_c(pointer: extern "win64" fn(u64) -> u64) -> extern "C" fn(u64) -> u64 {
+    pointer as extern "C" fn(u64) -> u64
+}
+
+fn casts_from_c(pointer: extern "C" fn(u64) -> u64) -> extern "win64" fn(u64) -> u64 {
+    pointer as extern "win64" fn(u64) -> u64
+}

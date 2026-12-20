@@ -1,0 +1,9 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// Only the conventions that Rattle can build adapters for.
+extern "win64" fn callback() {}
+
+fn other_abi() -> extern "stdcall" fn() {
+    callback
+}

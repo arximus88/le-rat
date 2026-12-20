@@ -15,6 +15,10 @@ html, body { max-width: 100%; overflow-x: hidden; }
 @supports (overflow: clip) { html, body { overflow-x: clip; } }
 body { margin: 0; font: 18px/1.6 var(--sans); color: var(--ink); background: var(--paper); }
 a { color: var(--accent); }
+/* Keyboard users: a link to jump past the menu, shown when it has focus, and a clear focus ring. */
+.skip { position: absolute; left: -9999px; top: 0; background: var(--ink); color: #fff; padding: 12px 20px; z-index: 10; }
+.skip:focus { left: 0; }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
 h1, h2, h3, h4 { font-family: var(--slab); font-weight: 400; line-height: 1.15; }
 
@@ -68,17 +72,33 @@ footer li { margin: 6px 0; }
 
 
 th { text-align: left; padding: 10px 12px; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-bottom: 2px solid var(--ink); }
+/* The project's numbers, above the fork table; live-stats.js keeps them current. */
+.stats { display: flex; flex-wrap: wrap; gap: 16px 48px; margin: 0 0 8px; }
+.stats div { display: flex; flex-direction: column-reverse; }
+.stats dt { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.stats dd { margin: 0; font-family: var(--slab); font-size: 40px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stats-when { margin: 0 0 32px; font-size: 15px; color: var(--muted); }
 table.forks td:first-child { width: auto; }
 table.forks tr.ours td { font-weight: 700; background: #fbe9dc; }
 
 .scroll { margin-bottom: 40px; }
 #support h3 { font-size: 26px; margin: 32px 0 12px; }
 .legend { font-size: 16px; }
-table.support { min-width: 900px; font-size: 15px; }
+/* Fits the page at any width: no sideways scroll; zoom in to read a phone view. */
+table.support { width: 100%; table-layout: fixed; font-size: clamp(11px, 1.35vw, 15px); overflow-wrap: normal; word-break: normal; hyphens: manual; }
 table.support th { text-align: left; padding: 10px; vertical-align: bottom; border-bottom: 2px solid var(--ink); }
 table.support tbody th { font-family: var(--sans); font-weight: 700; border-bottom: 1px solid var(--line); vertical-align: top; min-width: 170px; }
 table.support td, table.support td:first-child { width: auto; padding: 10px; border: 2px solid var(--paper); }
 table.support td a { color: inherit; text-decoration: none; }
+/* Narrow screens show the desktop grid zoomed out: every size in the table is
+   in em and the font follows the screen width, so the table keeps its desktop
+   proportions and no word splits. Pinch to zoom in. */
+@media (max-width: 960px) {
+  table.support { font-size: 1.5vw; }
+  table.support th, table.support thead th, table.support td, table.support td:first-child {
+    font-size: 1em; letter-spacing: 0; padding: .6em; }
+  table.support tbody th { min-width: 0; width: 17%; }
+}
 .s-yes { background: #d3efd6; }
 .s-dev { background: #fbefc0; }
 .s-plan { background: #ead9c6; }

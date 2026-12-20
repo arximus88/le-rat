@@ -1,0 +1,93 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Who the process is: `getpid` and `sched_getaffinity` under their Linux names. Each answers a count or minus
+//! an errno. `getuid`, `geteuid` and `getgid` are not here: Windows has security identifiers, not user numbers, so
+//! the generated twin answers -38 (`ENOSYS`) for them, and `std` asks only `home_dir`, which reads `USERPROFILE`.
+
+use crate::os::windows::error::{EFAULT, EINVAL, EIO, ENOSYS};
+use crate::os::windows::kernel32::{
+    GetActiveProcessorCount, GetCurrentProcess, GetCurrentProcessId, GetProcessAffinityMask,
+};
+
+/// `ALL_PROCESSOR_GROUPS`, the group number that asks for the whole system.
+/// Page: win32/api/winbase/nf-winbase-getactiveprocessorcount.
+const ALL_PROCESSOR_GROUPS: u16 = 0xFFFF;
+
+/// The process id. Page: win32/api/processthreadsapi/nf-processthreadsapi-getcurrentprocessid (it names the
+/// process until the process ends, and cannot fail).
+#[partial]
+#[unconfined]
+pub unsafe fn getpid() -> isize {
+    GetCurrentProcessId() as isize
+}
+
+/// How many bytes of mask Linux gives for `count` processors: whole 8-byte words.
+pub fn mask_bytes(count: usize) -> usize {
+    ((count + 63) / 64) * 8
+}
+
+/// Writes the mask of a machine with `total` processors into `buffer` and answers the number of bytes it wrote,
+/// or minus `EINVAL` if `buffer` is too small for them. `process` is the process's affinity mask if Windows gave
+/// one. That mask is used only when the machine has 64 processors or fewer, since for more the system gives the
+/// mask of one processor group only (see `sched_getaffinity`). Otherwise the first `total` bits are set.
+#[partial]
+#[unconfined]
+pub fn fill_mask(buffer: &mut [u8], total: usize, process: Option<usize>) -> isize {
+    let needed = mask_bytes(total);
+    if buffer.len() < needed {
+        return -(EINVAL as isize);
+    }
+    let mut at = 0;
+    while at < needed {
+        buffer[at] = 0;
+        at += 1;
+    }
+    if let Some(mask) = process {
+        if total <= 64 {
+            let mut byte = 0;
+            while byte < 8 {
+                buffer[byte] = ((mask >> (8 * byte)) & 0xFF) as u8;
+                byte += 1;
+            }
+            return needed as isize;
+        }
+    }
+    let mut bit = 0;
+    while bit < total {
+        buffer[bit / 8] = buffer[bit / 8] | (1u8 << (bit % 8));
+        bit += 1;
+    }
+    needed as isize
+}
+
+/// The set of processors that the process may run on, as bits of `buffer` (`size` bytes), and the number of bytes
+/// written. `pid` must be 0 or the process's own id: another process cannot be looked at (`ENOSYS`).
+///
+/// What Windows says (win32/api/winbase/nf-winbase-getprocessaffinitymask): the mask is of the process's primary
+/// processor group, and on a system with more than 64 processors it is zero if the process's threads are in more
+/// than one group. So on a system of 64 processors or fewer the answer is the process's affinity mask (a process
+/// that was started with `start /affinity 3` sees 2), and on a larger one it is the first `n` bits for the `n`
+/// active processors of all groups (`GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)`), which ignores a restriction.
+/// A null `buffer` is `EFAULT`, as for the other calls. A mask of zero from a failed call, or a count of zero, is
+/// `EIO`.
+#[partial]
+#[unconfined]
+pub unsafe fn sched_getaffinity(pid: u32, size: u32, buffer: *mut u8) -> isize {
+    if buffer.is_null() {
+        return -(EFAULT as isize);
+    }
+    if pid != 0 && pid != GetCurrentProcessId() {
+        return -(ENOSYS as isize);
+    }
+    let total = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) as usize;
+    if total == 0 {
+        return -(EIO as isize);
+    }
+    let mut process: usize = 0;
+    let mut system: usize = 0;
+    let known = total <= 64
+        && GetProcessAffinityMask(GetCurrentProcess(), &mut process, &mut system) != 0
+        && process != 0;
+    fill_mask(core::slice::from_raw_parts_mut(buffer, size as usize), total, if known { Some(process) } else { None })
+}

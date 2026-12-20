@@ -1,12 +1,13 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by the Open Rattle contributors, 2026.
 
 //! `--process-memory SIZE` through the command line (crates/antt-meter): a text that makes the process
 //! hold far more than SIZE, for far longer than the 10 ms between two looks, ends it with one line and
 //! exit status 3, whichever part of antt holds the memory. No time is asserted, and nothing turns on
 //! how soon the watching thread runs: each text needs several times SIZE, and would hold it for
 //! seconds or minutes.
-#![cfg(target_os = "linux")]
+#![cfg(any(target_os = "linux", target_os = "macos"))]
 
 mod common;
 

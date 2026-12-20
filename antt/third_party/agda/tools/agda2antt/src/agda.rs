@@ -1191,6 +1191,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        windows,
+        ignore = "the stand-in for Agda is a shell script, and Windows has no `sh` to run it"
+    )]
     fn agda_is_started_once_for_a_module_and_all_its_submodules() {
         let body = [
             LOADS.to_string(),
@@ -1210,6 +1214,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        windows,
+        ignore = "the stand-in for Agda is a shell script, and Windows has no `sh` to run it"
+    )]
     fn a_submodule_that_agda_cannot_show_is_named_with_agda_s_words() {
         let refuses = r#"case "$line" in *'AsIs "M.B")')
   echo '{"kind":"DisplayInfo","info":{"kind":"Error","error":{"message":"no such module"}}}';; esac"#;
@@ -1222,6 +1230,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        windows,
+        ignore = "the stand-in for Agda is a shell script, and Windows has no `sh` to run it"
+    )]
     fn how_agda_ended_is_said_with_its_last_words() {
         let dies = "echo 'agda: Heap exhausted;' >&2; exit 251";
         let said = stand_in("dies-loading", dies)

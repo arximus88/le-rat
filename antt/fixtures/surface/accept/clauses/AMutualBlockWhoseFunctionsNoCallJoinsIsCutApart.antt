@@ -1,0 +1,55 @@
+-- expect: accept
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+-- A `mutual` block is cut into the parts that its calls join, read in either direction, and each part is compiled on its own (matches §11.9, Open 5; issue 32). A function that no call joins
+-- is no part of the others' recursion: it goes by 11.3, and none of the conditions of a block (one recursion type, one universe for the motives, a column to recurse on) is asked of it
+-- beside the others. The reject fixtures AFunctionOfABlockMatchesNothingAndNothingCallsIt, AFunctionOfABlockMatchesNothingBesideTwoThatAreBlameless,
+-- ACallOfABlockToAFunctionOnAnotherTypeDoesNotGetSmaller and SeveralFunctionsOfAMutualBlockOnOneTypeInTwoUniverses join the same functions by a call, and are refused.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
+
+data Bool : Type 0 where
+  true false : Bool
+
+data ⊥ : Type 0 where
+
+-- `f` matches nothing, and no call joins it to `g`.
+abbrev mutual
+  f-n : ℕ → ⊥ → ℕ
+  f-n n y = elim y [ ]
+  g-n : ℕ → ℕ
+  g-n zero    = zero
+  g-n (suc n) = g-n n
+
+-- `k` matches nothing, and no call joins it to the cycle of `f` and `g`, which is compiled together.
+abbrev mutual
+  f-c : ℕ → ℕ
+  f-c zero    = zero
+  f-c (suc n) = g-c n
+  g-c : ℕ → ℕ
+  g-c zero    = zero
+  g-c (suc n) = f-c n
+  k-c : ℕ → ℕ
+  k-c n = n
+
+-- `k` recurses on another type than `f` and `g` do, and no call joins it to them.
+abbrev mutual
+  f-u : ℕ → ℕ
+  f-u zero    = zero
+  f-u (suc n) = g-u n
+  g-u : ℕ → ℕ
+  g-u zero    = zero
+  g-u (suc n) = f-u n
+  k-u : Bool → ℕ
+  k-u true  = zero
+  k-u false = zero
+
+-- `size` gives a number, in `Type 0`, and `Shape` a type, in `Type 1`: no call joins them, and each has the universe of its own.
+mutual
+  size : ℕ → ℕ
+  size zero    = zero
+  size (suc n) = suc (size n)
+  Shape : ℕ → Type 0
+  Shape zero    = ℕ
+  Shape (suc n) = ℕ → Shape n

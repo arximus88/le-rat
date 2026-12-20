@@ -36,7 +36,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 NAME = "FUNCTIONALITY-CHECKLIST.yaml"
 FIELDS = {
-    "id", "area", "feature", "rust", "openrattles", "origin", "evidence",
+    "id", "area", "feature", "rust", "openrattle", "origin", "evidence",
     "test_file", "test_name", "issue", "reason", "owner_decision", "achieved_at", "renamed_from",
 }
 OWNER_STATES = {"Owner don't need it", "Owner added function", "Owner override"}
@@ -82,7 +82,7 @@ def parse(text: str) -> tuple[dict, list[dict]]:
                         meta["areas"] = scalar(value)
                 elif sub == "allowed_states":
                     meta["allowed_states"].append(scalar(line.strip()[2:]))
-                elif sub == "openrattles_state_counts":
+                elif sub == "openrattle_state_counts":
                     key, _, value = line.strip().rpartition(":")
                     meta["counts"][scalar(key)] = int(value)
             elif section == "rows":
@@ -125,7 +125,7 @@ def problems(meta: dict, rows: list[dict], files: set[str]) -> list[str]:
         for key in row:
             if key != "_line" and key not in FIELDS:
                 out.append(f"{where} unknown field {key}")
-        for key in ("id", "area", "feature", "rust", "openrattles"):
+        for key in ("id", "area", "feature", "rust", "openrattle"):
             if not row.get(key):
                 out.append(f"{where} missing {key}")
         if rid in seen:
@@ -133,7 +133,7 @@ def problems(meta: dict, rows: list[dict], files: set[str]) -> list[str]:
         seen.add(rid)
         if row.get("area") and row["area"] not in meta["areas"]:
             out.append(f"{where} area {row['area']} is not in meta.areas")
-        state = row.get("openrattles")
+        state = row.get("openrattle")
         if state not in allowed:
             out.append(f"{where} state {state!r} is not an allowed state")
             continue
@@ -167,12 +167,12 @@ def problems(meta: dict, rows: list[dict], files: set[str]) -> list[str]:
                 out.append(f"{where} {test_file} does not contain {row.get('test_name')!r}")
     counts = {s: 0 for s in allowed}
     for row in rows:
-        if row.get("openrattles") in counts:
-            counts[row["openrattles"]] += 1
+        if row.get("openrattle") in counts:
+            counts[row["openrattle"]] += 1
     if meta.get("row_count") != len(rows):
         out.append(f"meta.row_count is {meta.get('row_count')}, the rows number {len(rows)} (run --fix)")
     if meta["counts"] != counts:
-        out.append(f"meta.openrattles_state_counts differ from the rows: {counts} (run --fix)")
+        out.append(f"meta.openrattle_state_counts differ from the rows: {counts} (run --fix)")
     return out
 
 
@@ -202,8 +202,8 @@ def missing(old_rows: list[dict], rows: list[dict], base: str) -> list[str]:
 def fix(text: str, rows: list[dict], allowed: list[str]) -> str:
     counts = {s: 0 for s in allowed}
     for row in rows:
-        if row.get("openrattles") in counts:
-            counts[row["openrattles"]] += 1
+        if row.get("openrattle") in counts:
+            counts[row["openrattle"]] += 1
     text = re.sub(r"(?m)^  row_count: \d+$", f"  row_count: {len(rows)}", text)
     # only the state counts are `    "State": N` lines at four spaces
     for state, n in counts.items():

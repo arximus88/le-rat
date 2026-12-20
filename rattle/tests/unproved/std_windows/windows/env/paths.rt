@@ -1,0 +1,59 @@
+// paths.rt: `split_paths` and `join_paths` on Windows (`;`, and quotes), with the rules of Rust's `std` for Windows.
+use std::env::{join_paths, split_paths};
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+fn pieces(list: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for path in split_paths(list) {
+        out.push(path.to_str().unwrap_or("?").to_string());
+    }
+    out
+}
+
+fn same(got: Vec<String>, want: &[&str]) -> bool {
+    if got.len() != want.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < want.len() {
+        if got[i] != want[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn main() -> u8 {
+    if !same(pieces("a;b;c"), &["a", "b", "c"]) { return 1; }
+    if !same(pieces("a;;b"), &["a", "", "b"]) { return 2; }
+    if !same(pieces("a;"), &["a", ""]) { return 3; }
+    if !same(pieces(";a"), &["", "a"]) { return 4; }
+    if !same(pieces(""), &[""]) { return 5; }
+    if !same(pieces("a"), &["a"]) { return 6; }
+    if !same(pieces("\"a;b\";c"), &["a;b", "c"]) { return 7; }
+    if !same(pieces("C:\\x\\\"y z\";w"), &["C:\\x\\y z", "w"]) { return 8; }
+    if !same(pieces("\"a;b"), &["a;b"]) { return 9; }
+    if !same(pieces("C:\\a;D:\\b c;é"), &["C:\\a", "D:\\b c", "é"]) { return 10; }
+    // join
+    let joined = join_paths(["a", "b c", "d"].iter().map(|p| PathBuf::from(*p))).unwrap();
+    if joined != OsString::from("a;b c;d") { return 11; }
+    let quoted = join_paths(["a;b", "c"].iter().map(|p| PathBuf::from(*p))).unwrap();
+    if quoted != OsString::from("\"a;b\";c") { return 12; }
+    if join_paths(["a\"b"].iter().map(|p| PathBuf::from(*p))).is_ok() { return 13; }
+    let none: Vec<PathBuf> = Vec::new();
+    if join_paths(none.into_iter()).unwrap() != OsString::new() { return 14; }
+    say(&format!("paths ok\n"));
+    0
+}
+
+/// Writes to standard output with `WriteFile` itself, since `println!` needs the streams of the Windows layer, which
+/// are another step.
+fn say(text: &str) {
+    use std::os::windows::kernel32::{GetStdHandle, WriteFile};
+    let mut written: u32 = 0;
+    unsafe {
+        WriteFile(GetStdHandle(0xFFFF_FFF5), text.as_ptr(), text.len() as u32, &mut written, core::ptr::null_mut());
+    }
+}

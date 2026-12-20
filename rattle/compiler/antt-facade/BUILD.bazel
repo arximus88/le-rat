@@ -26,6 +26,13 @@ rust_library(
     ],
 )
 
+rust_test(
+    name = "unit_test",
+    crate = ":antt-facade",
+    edition = "2024",
+    rustc_flags = FLAGS,
+)
+
 [
     rust_test(
         name = name + "_test",

@@ -252,6 +252,61 @@ pub(crate) fn feels(
     }
 }
 
+/// Makes a link at `at` that leads to `to`, which a relative `to` reads from the folder of `at`. False if the system refuses it for want of the right to make links, which Windows
+/// does to a user who has neither administrator rights nor developer mode: the test is then to run without the link, and to say so.
+pub(crate) fn try_link(to: impl AsRef<std::path::Path>, at: impl AsRef<std::path::Path>) -> bool {
+    let (to, at) = (to.as_ref(), at.as_ref());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(to, at).expect("a link");
+        true
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::{symlink_dir, symlink_file};
+        // (the system wants to know what the link leads to, and reads `/` in a target as a mistake)
+        let to_dir = at.parent().is_some_and(|folder| folder.join(to).is_dir());
+        let to = std::path::PathBuf::from(to.to_string_lossy().replace('/', "\\"));
+        let made = if to_dir {
+            symlink_dir(&to, at)
+        } else {
+            symlink_file(&to, at)
+        };
+        // (1314: the process does not hold the privilege that a link wants)
+        match made {
+            Ok(()) => true,
+            Err(e) if e.raw_os_error() == Some(1314) => {
+                eprintln!("no link at {}: {e}", at.display());
+                false
+            }
+            Err(e) => panic!("a link: {e}"),
+        }
+    }
+}
+
+/// Whether the test program has a build id, which lets the built-in modules be cached ([`crate::artifact::build_is_identified`]). It must have one, except on Windows: the tests are linked
+/// there without `/Brepro`, so the id is not told from the binary's bytes, and no cache keeps the built-in modules. A test that holds the cache's files to what they are says it from here.
+/// Were the tests linked with `/Brepro` there, this is where it shows, and the Windows side goes.
+pub(crate) fn has_a_build_id() -> bool {
+    let identified = crate::artifact::build_is_identified();
+    assert_eq!(
+        identified,
+        !cfg!(windows),
+        "a build id where the tests are linked with it"
+    );
+    identified
+}
+
+/// A path as the tests write it, with `/` between its parts. Windows writes `\` there, in the paths that a run reports and in the names that it finds under a folder; elsewhere
+/// a path is left as it is, so that a `\` that a test did not mean to be in it is seen.
+pub(crate) fn slashed(path: &str) -> String {
+    if cfg!(windows) {
+        path.replace('\\', "/")
+    } else {
+        path.to_string()
+    }
+}
+
 /// Where the two records of what was judged lie in the cache directory `dir` (`crate::judged`): that of the runs without `--allow-holes`, and that of the runs under it.
 /// Neither is a module's file.
 pub(crate) fn records_in(dir: &std::path::Path) -> [std::path::PathBuf; 2] {

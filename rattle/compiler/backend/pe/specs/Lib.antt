@@ -1,0 +1,208 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The bytes that `pe::write` puts first and last, as functions of the sizes of the sections: the headers,
+-- the base relocation table, and the debug directory that ends `.rdata` (its hash is a parameter). Each number is one
+-- in Microsoft's "PE Format" specification, whose section is named beside it.
+--
+-- Nothing proves that the code matches this yet: see the crate's README. `check_spec.sh` compares the two on
+-- a sample, which is a test and not a proof. The import tables have no definition here.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+from native.Bool use eqb
+from native.List use length, replicate
+from std.Bool use Bool, cond
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- `width` bytes of `n`, least significant first.
+abbrev pub le : ℕ → ℕ → List ℕ
+le zero n = []
+le (suc width) n = n % 256 ∷ le width (n / 256)
+
+abbrev pub u16 : ℕ → List ℕ
+u16 n = le 2 n
+
+abbrev pub u32 : ℕ → List ℕ
+u32 n = le 4 n
+
+abbrev pub u64 : ℕ → List ℕ
+u64 n = le 8 n
+
+abbrev pub concat : List (List ℕ) → List ℕ
+concat [] = []
+concat (x ∷ xs) = x ++ concat xs
+
+-- The least multiple of `alignment` that is at least `value`.
+abbrev pub align_up : ℕ → ℕ → ℕ
+align_up value alignment = (value + alignment - 1) / alignment * alignment
+
+-- The sizes that `Layout` holds, in bytes. The parts are numbered 0 to 4: `.text`, `.rdata`, `.idata`, `.data`,
+-- `.reloc`. `bss` follows `data` in memory only.
+pub record Sizes : Type 0 where
+  pub text : ℕ
+  pub rodata : ℕ
+  pub imports : ℕ
+  pub variables : ℕ
+  pub bss : ℕ
+  pub relocations : ℕ
+
+-- The value for part number `p`.
+abbrev pub pick : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+pick p a b c d e = cond (eqb p 0) a (cond (eqb p 1) b (cond (eqb p 2) c (cond (eqb p 3) d e)))
+
+abbrev pub pick_list : ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ
+pick_list p a b c d e = cond (eqb p 0) a (cond (eqb p 1) b (cond (eqb p 2) c (cond (eqb p 3) d e)))
+
+-- `.rdata` ends in the debug directory: 28 bytes of entry, the hash's length (4) and the hash (32), on a multiple of 4.
+abbrev pub debug_offset : Sizes → ℕ
+debug_offset s = align_up s.rodata 4
+
+abbrev pub rodata_bytes : Sizes → ℕ
+rodata_bytes s = debug_offset s + 64
+
+abbrev pub contents : Sizes → ℕ → ℕ
+contents s p = pick p s.text (rodata_bytes s) s.imports s.variables s.relocations
+
+abbrev pub memory : Sizes → ℕ → ℕ
+memory s p = pick p s.text (rodata_bytes s) s.imports (s.variables + s.bss) s.relocations
+
+abbrev pub present : Sizes → ℕ → ℕ
+present s p = cond (eqb (memory s p) 0) 0 1
+
+abbrev pub section_count : Sizes → ℕ
+section_count s = present s 0 + present s 1 + present s 2 + present s 3 + present s 4
+
+-- "Optional Header Windows-Specific Fields": SizeOfHeaders is the DOS stub (0x80), the signature, the COFF header
+-- (20), the optional header (112 and 16 directories of 8) and the section table (40 each), rounded up to
+-- FileAlignment (512).
+abbrev pub headers_size : Sizes → ℕ
+headers_size s = align_up (128 + 4 + 20 + 240 + 40 * section_count s) 512
+
+-- Each section starts on a page, after the first, which holds the headers: SectionAlignment (4096).
+abbrev pub rva : Sizes → ℕ → ℕ
+rva s zero = 4096
+rva s (suc p) = rva s p + align_up (memory s p) 4096
+
+abbrev pub image_size : Sizes → ℕ
+image_size s = rva s 5
+
+abbrev pub raw_size : Sizes → ℕ → ℕ
+raw_size s p = align_up (contents s p) 512
+
+abbrev pub raw_before : Sizes → ℕ → ℕ
+raw_before s zero = headers_size s
+raw_before s (suc p) = raw_before s p + raw_size s p
+
+-- "Section Table": a section with nothing in the file points nowhere.
+abbrev pub raw_offset : Sizes → ℕ → ℕ
+raw_offset s p = cond (eqb (raw_size s p) 0) 0 (raw_before s p)
+
+-- "Section Flags", with the names, null-padded to 8 bytes.
+abbrev pub name : ℕ → List ℕ
+name p = pick_list p
+  (46 ∷ 116 ∷ 101 ∷ 120 ∷ 116 ∷ 0 ∷ 0 ∷ 0 ∷ [])        -- .text
+  (46 ∷ 114 ∷ 100 ∷ 97 ∷ 116 ∷ 97 ∷ 0 ∷ 0 ∷ [])        -- .rdata
+  (46 ∷ 105 ∷ 100 ∷ 97 ∷ 116 ∷ 97 ∷ 0 ∷ 0 ∷ [])        -- .idata
+  (46 ∷ 100 ∷ 97 ∷ 116 ∷ 97 ∷ 0 ∷ 0 ∷ 0 ∷ [])          -- .data
+  (46 ∷ 114 ∷ 101 ∷ 108 ∷ 111 ∷ 99 ∷ 0 ∷ 0 ∷ [])        -- .reloc
+
+-- CNT_CODE | MEM_EXECUTE | MEM_READ = 0x60000020; CNT_INITIALIZED_DATA | MEM_READ = 0x40000040 (twice);
+-- with MEM_WRITE, 0xc0000040; with MEM_DISCARDABLE, 0x42000040.
+abbrev pub flags : ℕ → ℕ
+flags p = pick p 1610612768 1073741888 1073741888 3221225536 1107296320
+
+abbrev pub section_header : Sizes → ℕ → List ℕ
+section_header s p =
+  cond (eqb (memory s p) 0) []
+    (name p ++ u32 (memory s p) ++ u32 (rva s p) ++ u32 (raw_size s p) ++ u32 (raw_offset s p)
+      ++ replicate 12 0 ++ u32 (flags p))
+
+abbrev pub section_table : Sizes → List ℕ
+section_table s = concat (section_header s 0 ∷ section_header s 1 ∷ section_header s 2 ∷ section_header s 3 ∷ section_header s 4 ∷ [])
+
+-- "MS-DOS Stub (Image Only)": the 64-byte header that Microsoft's linker writes, e_lfanew = 0x80, and the program that
+-- prints "This program cannot be run in DOS mode.", padded to 0x80 bytes.
+abbrev pub dos_stub : List ℕ
+dos_stub =
+  u16 23117 ++ u16 144 ++ u16 3 ++ u16 0 ++ u16 4 ++ u16 0 ++ u16 65535 ++ u16 0 ++ u16 184 ++ u16 0 ++ u16 0 ++ u16 0
+  ++ u16 64 ++ u16 0 ++ replicate 32 0 ++ u32 128
+  ++ (14 ∷ 31 ∷ 186 ∷ 14 ∷ 0 ∷ 180 ∷ 9 ∷ 205 ∷ 33 ∷ 184 ∷ 1 ∷ 76 ∷ 205 ∷ 33 ∷ [])
+  ++ (84 ∷ 104 ∷ 105 ∷ 115 ∷ 32 ∷ 112 ∷ 114 ∷ 111 ∷ 103 ∷ 114 ∷ 97 ∷ 109 ∷ 32 ∷ 99 ∷ 97 ∷ 110 ∷ 110 ∷ 111 ∷ 116 ∷ 32
+      ∷ 98 ∷ 101 ∷ 32 ∷ 114 ∷ 117 ∷ 110 ∷ 32 ∷ 105 ∷ 110 ∷ 32 ∷ 68 ∷ 79 ∷ 83 ∷ 32 ∷ 109 ∷ 111 ∷ 100 ∷ 101 ∷ 46 ∷ 13 ∷ 13 ∷ 10 ∷ 36 ∷ [])
+  ++ replicate 7 0
+
+-- The four data directories that are not empty, as (address, size), from the imports' and the relocations' parts.
+-- `import_size` is the import directory table's bytes, and `iat_at` and `iat_size` locate the address tables in
+-- `.idata`. A part with nothing in it has no directory.
+abbrev pub directory : ℕ → ℕ → List ℕ
+directory address size = u32 address ++ u32 size
+
+abbrev pub directories : Sizes → ℕ → ℕ → ℕ → List ℕ
+directories s import_size iat_at iat_size =
+  directory 0 0
+  ++ cond (eqb s.imports 0) (directory 0 0) (directory (rva s 2) import_size)
+  ++ replicate 24 0
+  ++ cond (eqb s.relocations 0) (directory 0 0) (directory (rva s 4) s.relocations)
+  ++ directory (rva s 1 + debug_offset s) 28
+  ++ replicate 40 0
+  ++ cond (eqb s.imports 0) (directory 0 0) (directory (rva s 2 + iat_at) iat_size)
+  ++ replicate 24 0
+
+-- "COFF File Header", "Optional Header Standard Fields", "Optional Header Windows-Specific Fields".
+abbrev pub headers : Sizes → ℕ → ℕ → ℕ → ℕ → List ℕ
+headers s entry import_size iat_at iat_size =
+  dos_stub
+  ++ (80 ∷ 69 ∷ 0 ∷ 0 ∷ [])                                      -- "PE\0\0"
+  ++ u16 34404 ++ u16 (section_count s) ++ u32 0 ++ u32 0 ++ u32 0 -- AMD64; stamp 0; no symbols
+  ++ u16 240 ++ u16 34                                           -- EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE
+  ++ u16 523 ++ u16 0                                            -- PE32+, linker version 0.0
+  ++ u32 (raw_size s 0)
+  ++ u32 (raw_size s 1 + raw_size s 2 + raw_size s 3 + raw_size s 4)
+  ++ u32 s.bss
+  ++ u32 (rva s 0 + entry) ++ u32 (rva s 0)
+  ++ u64 5368709120 ++ u32 4096 ++ u32 512                        -- ImageBase 0x140000000
+  ++ u16 6 ++ u16 0 ++ u16 0 ++ u16 0 ++ u16 6 ++ u16 0           -- versions
+  ++ u32 0 ++ u32 (image_size s) ++ u32 (headers_size s) ++ u32 0
+  ++ u16 3 ++ u16 352                                            -- console; HIGH_ENTROPY_VA | DYNAMIC_BASE | NX_COMPAT
+  ++ u64 1048576 ++ u64 4096 ++ u64 1048576 ++ u64 4096
+  ++ u32 0 ++ u32 16
+  ++ directories s import_size iat_at iat_size
+  ++ section_table s
+  ++ replicate (headers_size s - (128 + 4 + 20 + 240 + 40 * section_count s)) 0
+
+-- "The .reloc Section": a block for each page that has a place, with the page's address, the block's size, and an
+-- entry for each place: type DIR64 (10) in the top 4 bits, the offset in the page in the rest, and a skipped
+-- entry (type 0) if their number is odd. `places` ascend.
+abbrev pub block : ℕ → List ℕ → List ℕ
+block page offsets =
+  u32 page ++ u32 (8 + 2 * (length offsets + length offsets % 2))
+  ++ concat (offsets_entries offsets) ++ cond (eqb (length offsets % 2) 0) [] (u16 0)
+  where
+    offsets_entries : List ℕ → List (List ℕ)
+    offsets_entries [] = []
+    offsets_entries (o ∷ os) = u16 (40960 + o) ∷ offsets_entries os
+
+abbrev pub emit : ℕ → List ℕ → List ℕ
+emit page offsets = cond (eqb (length offsets) 0) [] (block page offsets)
+
+abbrev pub blocks : ℕ → List ℕ → List ℕ → List ℕ
+blocks page offsets [] = emit page offsets
+blocks page offsets (p ∷ rest) =
+  cond (eqb (p / 4096 * 4096) page)
+    (blocks page (offsets ++ (p % 4096 ∷ [])) rest)
+    (emit page offsets ++ blocks (p / 4096 * 4096) (p % 4096 ∷ []) rest)
+
+abbrev pub relocation_table : List ℕ → List ℕ
+relocation_table places = blocks 0 [] places
+
+-- "Debug Directory (Image Only)": the entry (Characteristics 0, TimeDateStamp 0, versions 0, Type 16 =
+-- IMAGE_DEBUG_TYPE_REPRO, SizeOfData 36, AddressOfRawData the data's address, which is right after the entry,
+-- PointerToRawData its place in the file), and the data: the hash's length, 32, and the hash.
+abbrev pub debug_block : ℕ → ℕ → List ℕ → List ℕ
+debug_block data_address data_pointer hash =
+  u32 0 ++ u32 0 ++ u16 0 ++ u16 0 ++ u32 16 ++ u32 36 ++ u32 data_address ++ u32 data_pointer
+  ++ u32 32 ++ hash
+
+-- Where the block is in the file, for `write`: in `.rdata`, which `raw_offset s 1` says.
+abbrev pub debug_file_offset : Sizes → ℕ
+debug_file_offset s = raw_offset s 1 + debug_offset s

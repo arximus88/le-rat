@@ -35,6 +35,21 @@ class ForkTable(unittest.TestCase):
         self.assertEqual(got["contributors"], 3)  # a, b and z@q; not the bot
         self.assertEqual(got["ahead"], 4)
 
+    def test_another_fork_is_measured_against_our_main_and_ours_against_upstream(self):
+        # A fork that merged our main must not be credited with our commits.
+        asked = []
+        real = ft.gh_pages
+        ft.gh_pages = lambda path: asked.append(path) or [{"ahead_by": 1, "commits": []}]
+        try:
+            for name in ("Zdgsd/rattle", ft.OURS):
+                owner, repo = name.split("/")
+                ft.measure({"pushed_at": "2", "owner": {"login": owner}, "name": repo, "default_branch": "main",
+                            "full_name": name, "stargazers_count": 0}, "1")
+        finally:
+            ft.gh_pages = real
+        self.assertTrue(asked[0].startswith(f"repos/{ft.OURS}/compare/main...Zdgsd:"), asked)
+        self.assertTrue(asked[1].startswith(f"repos/{ft.UPSTREAM}/compare/main...openrattleorg:"), asked)
+
     def test_a_rate_limited_read_waits_and_tries_again(self):
         class Run:
             def __init__(self, code, out="", err=""):
@@ -51,6 +66,21 @@ class ForkTable(unittest.TestCase):
         finally:
             ft.subprocess.run, ft.time.sleep = real_run, real_sleep
         self.assertEqual(len(slept), 1)
+
+    def test_a_count_reads_one_page_only(self):
+        class Run:
+            returncode, stdout, stderr, args = 0, '{"total_count": 7}', "", []
+        calls = []
+        real_run = ft.subprocess.run
+        ft.subprocess.run = lambda cmd, **k: calls.append(cmd) or Run()
+        try:
+            self.assertEqual(ft.gh("search/x", every=False), {"total_count": 7})
+            ft.subprocess.run = lambda cmd, **k: calls.append(cmd) or type("R", (Run,), {"stdout": "[[1], [2]]"})()
+            self.assertEqual(ft.gh("list/x"), [1, 2])
+        finally:
+            ft.subprocess.run = real_run
+        self.assertNotIn("--paginate", calls[0])
+        self.assertIn("--paginate", calls[1])
 
     def test_a_plain_failure_is_not_retried(self):
         class Run:
@@ -73,6 +103,28 @@ class ForkTable(unittest.TestCase):
         self.assertIn("&lt;b&gt;/x", out)
         self.assertIn('<tr class="ours"><td>1</td>', out)
         self.assertEqual(out.count(ft.START), 1)
+
+    def test_stats_block_holds_our_numbers_and_the_build_time(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 5, 7, 8, 9, tzinfo=timezone.utc)
+        block = ft.render_stats(row(ft.OURS, 1028, 22, 24), 433, now)
+        for key, n in (("ahead", 1028), ("contributors", 22), ("merged_prs", 433), ("stars", 24)):
+            self.assertIn(f'<dd data-stat="{key}">{n}</dd>', block)
+        self.assertIn('data-built="2026-12-05T07:08:09Z">as of 5 December 2026</span>', block)
+        page = f"a {ft.START}t{ft.END} b {ft.STATS_START}old{ft.STATS_END} c"
+        out = ft.splice(page, block, ft.STATS_START, ft.STATS_END)
+        self.assertEqual(out, f"a {ft.START}t{ft.END} b {block} c")
+
+    def test_the_committed_page_has_both_blocks_and_they_agree(self):
+        import re
+        page = (ft.ROOT / "site/index.html").read_text(encoding="utf-8")
+        for mark in (ft.START, ft.END, ft.STATS_START, ft.STATS_END):
+            self.assertEqual(page.count(mark), 1, mark)
+        ours = re.search(r'<tr class="ours"><td>1</td><td>.*?</td><td>(\d+)</td><td>(\d+)</td><td>(\d+)</td></tr>', page)
+        self.assertTrue(ours, "our row is first in the committed table")
+        stat = dict(re.findall(r'<dd data-stat="(\w+)">(\d+)</dd>', page))
+        self.assertEqual((stat["ahead"], stat["contributors"], stat["stars"]), ours.groups())
+        self.assertRegex(page, r'data-built="\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"')
 
 
 if __name__ == "__main__":

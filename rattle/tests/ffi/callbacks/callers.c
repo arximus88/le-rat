@@ -43,11 +43,11 @@ uint64_t call_twice_on_new_thread(Callback callback) {
     return (uint64_t)result;
 }
 
-static void call_once(void *callback) { call_here(callback, 1); }
+static void call_one_time(void *callback) { call_here(callback, 1); }
 
 void call_as_this_thread_ends(Callback callback) {
     pthread_key_t key;
-    if (pthread_key_create(&key, call_once) || pthread_setspecific(key, callback)) abort();
+    if (pthread_key_create(&key, call_one_time) || pthread_setspecific(key, callback)) abort();
 }
 
 static ucontext_t scheduler, coroutines[2];

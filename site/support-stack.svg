@@ -11,21 +11,20 @@
 <text x="623" y="48" font-weight="700">infrastructure</text>
 <rect x="0" y="50" width="742" height="2" fill="#000"/>
 <text x="9" y="74" font-weight="700">Status</text>
-<rect x="231" y="53" width="126" height="67" fill="#d3efd6"/>
-<text x="239" y="74" font-weight="700">Works today</text>
-<text x="239" y="91" font-weight="400">antt-lsp, AnTT</text>
-<text x="239" y="108" font-weight="400">on a Mac</text>
+<rect x="231" y="53" width="126" height="67" fill="#fbefc0"/>
+<text x="239" y="74" font-weight="700">In development</text>
+<text x="239" y="91" font-weight="400">6 of 10</text>
+<text x="239" y="108" font-weight="400">features</text>
 <rect x="359" y="53" width="126" height="67" fill="#fbefc0"/>
 <text x="367" y="74" font-weight="700">In development</text>
-<text x="367" y="91" font-weight="400">UI library in</text>
-<text x="367" y="108" font-weight="400">review</text>
-<rect x="487" y="53" width="126" height="67" fill="#ead9c6"/>
-<text x="495" y="74" font-weight="700">On the roadmap</text>
-<text x="495" y="91" font-weight="400">sockets, HTTP,</text>
-<text x="495" y="108" font-weight="400">async</text>
-<rect x="615" y="53" width="126" height="67" fill="#ead9c6"/>
-<text x="623" y="74" font-weight="700">On the roadmap</text>
-<text x="623" y="91" font-weight="400">containers,</text>
-<text x="623" y="108" font-weight="400">serverless</text>
+<text x="367" y="91" font-weight="400">63 of 79</text>
+<text x="367" y="108" font-weight="400">features</text>
+<rect x="487" y="53" width="126" height="67" fill="#fbefc0"/>
+<text x="495" y="74" font-weight="700">In development</text>
+<text x="495" y="91" font-weight="400">22 of 29</text>
+<text x="495" y="108" font-weight="400">features</text>
+<rect x="615" y="53" width="126" height="67" fill="#fbefc0"/>
+<text x="623" y="74" font-weight="700">In development</text>
+<text x="623" y="91" font-weight="400">5 of 6 features</text>
 </g>
 </svg>

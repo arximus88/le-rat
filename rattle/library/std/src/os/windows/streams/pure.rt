@@ -1,0 +1,328 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The parts of the streams that use no Windows function: UTF-8 and UTF-16 for the console, and the arithmetic of the
+//! two clocks. They are in a file of their own so that a test can run them on Linux, where there is no console and
+//! no counter. Everything here is a plain function of its arguments.
+
+/// One conversion takes at most this many bytes of text. Microsoft says only that a write that is too large for the
+/// heap fails with `ERROR_NOT_ENOUGH_MEMORY`; Rust cuts at 8,192 units because Windows 7's console failed above
+/// 64 KiB. This is smaller, so that the buffers stay on the stack.
+pub const CHUNK: usize = 2048;
+
+/// The room that `convert` needs for the units: one unit for each byte, with the three held bytes in front.
+pub const UNITS: usize = CHUNK + 3;
+
+const REPLACEMENT: u16 = 0xFFFD;
+
+pub const NANOS: u64 = 1_000_000_000;
+
+/// Linux caps one `read` or `write` at this many bytes, and Windows' count is a `DWORD` (32 bits).
+pub const MOST: usize = 0x7FFF_F000;
+
+/// A byte count for a `DWORD` parameter: `size`, or `MOST` if that is more. A plain `size as u32` would keep only the
+/// low 32 bits (a write of 4 GiB + 1 bytes would be a write of 1), and nothing checks a narrowing `as` at run time in
+/// unproved code.
+#[partial]
+#[unconfined]
+pub fn dword_len(size: usize) -> u32 {
+    if size > MOST { MOST as u32 } else { size as u32 }
+}
+
+/// 100 ns ticks between 1601-01-01 and 1970-01-01: 11,644,473,600 s.
+pub const UNIX_EPOCH_TICKS: i64 = 116_444_736_000_000_000;
+
+/// The most that `remainder * 1e9` may be without overflowing 64 bits, as a frequency.
+const MOST_FREQUENCY: u64 = 18_000_000_000;
+
+// ---- Text
+
+/// How many bytes a UTF-8 sequence that starts with `first` has. 0 for a byte that starts none (a continuation
+/// byte, or one that no valid text has).
+#[partial]
+#[unconfined]
+pub fn width_of(first: u8) -> usize {
+    if first < 0x80 {
+        1
+    } else if first >= 0xC2 && first <= 0xDF {
+        2
+    } else if first >= 0xE0 && first <= 0xEF {
+        3
+    } else if first >= 0xF0 && first <= 0xF4 {
+        4
+    } else {
+        0
+    }
+}
+
+/// The length of the longest prefix of `bytes` that does not end inside a sequence which the bytes after it could
+/// still complete. A write that is cut in the middle of a character gives such an end: the rest comes with the next
+/// write (Rust's `incomplete_utf8_suffix_start`). A stray continuation byte is not held: it is converted to U+FFFD. A
+/// lead byte is held when fewer bytes follow than it needs, even if the first byte after it can already be seen to be
+/// wrong (`E0 80`, `F4 90`: the lead byte alone decides how many bytes it takes). `convert` turns those into U+FFFD
+/// when the next write comes, so the text that reaches the console is the same.
+#[partial]
+#[unconfined]
+pub fn complete_len(bytes: &[u8]) -> usize {
+    let count = bytes.len();
+    let mut length = 1;
+    while length <= 3 && length <= count {
+        let byte = bytes[count - length];
+        if byte & 0xC0 != 0x80 {
+            if width_of(byte) > length {
+                return count - length;
+            }
+            return count;
+        }
+        length += 1;
+    }
+    count
+}
+
+/// UTF-8 to UTF-16, and a byte that is not text becomes U+FFFD. The rule is the Unicode and WHATWG one: a maximal
+/// prefix of a bad sequence is one U+FFFD, and a surrogate or an overlong form is bad. That is what Windows'
+/// `MultiByteToWideChar` does since Windows 10. A sequence that the end of `bytes` cuts is U+FFFD too: `convert`
+/// keeps such an end back before it calls this. `out` needs a unit for each byte. Gives the units written.
+#[partial]
+#[unconfined]
+pub fn utf8_to_utf16(bytes: &[u8], out: &mut [u16]) -> usize {
+    let count = bytes.len();
+    let mut at = 0;
+    let mut made = 0;
+    while at < count {
+        let lead = bytes[at];
+        at += 1;
+        if lead < 0x80 {
+            out[made] = lead as u16;
+            made += 1;
+            continue;
+        }
+        let mut value: u32;
+        let mut more: usize;
+        let mut low: u8 = 0x80;
+        let mut high: u8 = 0xBF;
+        if lead >= 0xC2 && lead <= 0xDF {
+            value = (lead & 0x1F) as u32;
+            more = 1;
+        } else if lead >= 0xE0 && lead <= 0xEF {
+            value = (lead & 0x0F) as u32;
+            more = 2;
+            if lead == 0xE0 {
+                low = 0xA0;
+            }
+            if lead == 0xED {
+                high = 0x9F;
+            }
+        } else if lead >= 0xF0 && lead <= 0xF4 {
+            value = (lead & 0x07) as u32;
+            more = 3;
+            if lead == 0xF0 {
+                low = 0x90;
+            }
+            if lead == 0xF4 {
+                high = 0x8F;
+            }
+        } else {
+            out[made] = REPLACEMENT;
+            made += 1;
+            continue;
+        }
+        let mut bad = false;
+        while more > 0 {
+            if at >= count {
+                bad = true;
+                break;
+            }
+            let next = bytes[at];
+            if next < low || next > high {
+                bad = true;
+                break;
+            }
+            value = (value << 6) | (next & 0x3F) as u32;
+            at += 1;
+            more -= 1;
+            low = 0x80;
+            high = 0xBF;
+        }
+        if bad {
+            out[made] = REPLACEMENT;
+            made += 1;
+        } else if value >= 0x10000 {
+            let rest = value - 0x10000;
+            out[made] = (0xD800 + (rest >> 10)) as u16;
+            out[made + 1] = (0xDC00 + (rest & 0x3FF)) as u16;
+            made += 2;
+        } else {
+            out[made] = value as u16;
+            made += 1;
+        }
+    }
+    made
+}
+
+/// The held bytes of a write's end, from the word that a stream keeps: how many, and the bytes.
+#[partial]
+#[unconfined]
+pub fn tail_len(tail: u64) -> usize {
+    ((tail >> 24) & 3) as usize
+}
+
+/// A write's text for the console. `tail` is what `convert` kept of the last write (0 at the start). Takes the held
+/// bytes and then `data` (at most `CHUNK` bytes), writes the units of everything up to a cut character into `out`
+/// (at least `UNITS` long), and gives the number of units and the new word of held bytes. The bytes of an incomplete
+/// character at the end are held, up to three.
+#[partial]
+#[unconfined]
+pub fn convert(tail: u64, data: &[u8], out: &mut [u16]) -> (usize, u64) {
+    let mut joined = [0u8; CHUNK + 3];
+    let held = tail_len(tail);
+    let mut at = 0;
+    while at < held {
+        joined[at] = ((tail >> (8 * at as u64)) & 0xFF) as u8;
+        at += 1;
+    }
+    let mut taken = 0;
+    while taken < data.len() && held + taken < CHUNK + 3 {
+        joined[held + taken] = data[taken];
+        taken += 1;
+    }
+    let total = held + taken;
+    let whole = complete_len(&joined[..total]);
+    let units = utf8_to_utf16(&joined[..whole], out);
+    let mut next: u64 = 0;
+    let mut kept = 0;
+    while whole + kept < total {
+        next |= (joined[whole + kept] as u64) << (8 * kept as u64);
+        kept += 1;
+    }
+    next |= (kept as u64) << 24;
+    (units, next)
+}
+
+/// What a read of the console makes of the units that `ReadConsoleW` gave. `units` holds them, with the high
+/// surrogate that the read before ended in at the front if there was one. A carriage return becomes a line feed (the
+/// console ends a line with both, and a terminal on Linux gives one: `ICRNL`), and a line feed right after a carriage
+/// return, in this call or the one before (`skip_feed`), is dropped. A pair of surrogates becomes four bytes; a
+/// surrogate alone, U+FFFD; a high surrogate at the very end is kept in `surrogate` for the next read, which may bring
+/// its other half. Writes the bytes into `out` (three for each unit and a few more) and gives how many.
+#[partial]
+#[unconfined]
+pub fn encode(units: &[u16], surrogate: &mut u16, skip_feed: &mut bool, out: &mut [u8]) -> usize {
+    let count = units.len();
+    let mut at = 0;
+    let mut made = 0;
+    *surrogate = 0;
+    while at < count {
+        let unit = units[at] as u32;
+        at += 1;
+        let mut value = unit;
+        if unit >= 0xD800 && unit < 0xDC00 {
+            if at >= count {
+                *surrogate = unit as u16;
+                *skip_feed = false;
+                break;
+            }
+            let low = units[at] as u32;
+            if low >= 0xDC00 && low < 0xE000 {
+                value = 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00);
+                at += 1;
+            } else {
+                value = REPLACEMENT as u32;
+            }
+            *skip_feed = false;
+        } else if unit >= 0xDC00 && unit < 0xE000 {
+            value = REPLACEMENT as u32;
+            *skip_feed = false;
+        } else if unit == 0x0D {
+            value = 0x0A;
+            *skip_feed = true;
+        } else if unit == 0x0A {
+            if *skip_feed {
+                *skip_feed = false;
+                continue;
+            }
+        } else {
+            *skip_feed = false;
+        }
+        if value < 0x80 {
+            out[made] = value as u8;
+            made += 1;
+        } else if value < 0x800 {
+            out[made] = (0xC0 | (value >> 6)) as u8;
+            out[made + 1] = (0x80 | (value & 0x3F)) as u8;
+            made += 2;
+        } else if value < 0x10000 {
+            out[made] = (0xE0 | (value >> 12)) as u8;
+            out[made + 1] = (0x80 | ((value >> 6) & 0x3F)) as u8;
+            out[made + 2] = (0x80 | (value & 0x3F)) as u8;
+            made += 3;
+        } else {
+            out[made] = (0xF0 | (value >> 18)) as u8;
+            out[made + 1] = (0x80 | ((value >> 12) & 0x3F)) as u8;
+            out[made + 2] = (0x80 | ((value >> 6) & 0x3F)) as u8;
+            out[made + 3] = (0x80 | (value & 0x3F)) as u8;
+            made += 4;
+        }
+    }
+    made
+}
+
+// ---- Sending units to the console
+
+/// Sends `units` through `send`, in as many calls as it takes. `send(rest)` offers the units that are left and gives
+/// how many of the front the console took (`WriteConsoleW` may take fewer than it was given and still succeed), or
+/// `None` if it failed. Gives how many units were taken and whether all of them were. It stops when `send` fails, takes
+/// none (the console is not moving: a loop would never end) or claims more than it was offered. A call that takes only
+/// the first half of a surrogate pair is fine: the next call is given the other half. A function and not a loop in
+/// `console.rt` so that a test can run it on Linux with a sink that takes 1, 3 or 0 units at a time.
+#[partial]
+#[unconfined]
+pub fn send_all<F: FnMut(&[u16]) -> Option<u32>>(units: &[u16], send: &mut F) -> (usize, bool) {
+    let mut sent = 0;
+    while sent < units.len() {
+        let took = match send(&units[sent..]) {
+            Some(count) => count as usize,
+            None => return (sent, false),
+        };
+        if took == 0 || took > units.len() - sent {
+            return (sent, false);
+        }
+        sent += took;
+    }
+    (sent, true)
+}
+
+// ---- Clocks
+
+/// `ticks` of a counter that runs at `frequency` ticks a second, as seconds and nanoseconds, without losing precision
+/// and without overflow. A plain `ticks * 1e9 / frequency` overflows 64 bits after `2^63 / 1e9` = 9.2e9 ticks, which
+/// is 15 minutes at 10 MHz. Microsoft's own example (`acquiring-high-resolution-time-stamps`) multiplies before it
+/// divides "to guard against loss-of-precision", which has the same overflow. Here the whole seconds are cut off first:
+/// `ticks = seconds * frequency + rest`, with `rest < frequency`, so that only `rest * 1e9` is multiplied, and that
+/// stays below 2^64 for a frequency up to 18 GHz (the form `ticks / f * 1e9 + ticks % f * 1e9 / f` that other code
+/// uses, with the first term split into seconds). A frequency above that (no machine has one) is shifted down together
+/// with `rest`. A 128-bit product, as in wazero's `time_windows.go`, would need a 128-bit division that this compiler
+/// has not been shown to link. `frequency` is not 0.
+#[partial]
+#[unconfined]
+pub fn ticks_to_time(ticks: u64, frequency: u64) -> (u64, u64) {
+    let seconds = ticks / frequency;
+    let mut rest = ticks % frequency;
+    let mut divisor = frequency;
+    while divisor > MOST_FREQUENCY {
+        divisor >>= 1;
+        rest >>= 1;
+    }
+    (seconds, rest * NANOS / divisor)
+}
+
+/// A `FILETIME` as Unix seconds and nanoseconds. A value of 2^63 ticks or more (year 30828, which no clock gives) is
+/// cut to the largest `i64`, so that the conversion to a signed number cannot wrap to a time before 1601. A time before
+/// 1970 has a negative number of seconds and nanoseconds of 0 to 999,999,999 (as Linux's `timespec`: floor division).
+#[partial]
+#[unconfined]
+pub fn file_time_to_unix(low: u32, high: u32) -> (i64, i64) {
+    let raw = ((high as u64) << 32) | (low as u64);
+    let ticks = if raw > i64::MAX as u64 { i64::MAX } else { raw as i64 } - UNIX_EPOCH_TICKS;
+    (ticks.div_euclid(10_000_000), ticks.rem_euclid(10_000_000) * 100)
+}

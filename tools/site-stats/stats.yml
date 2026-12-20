@@ -1,0 +1,48 @@
+# The live numbers on openrattle.org. This file is the workflow of the
+# public repo openrattleorg/stats (.github/workflows/stats.yml there): every
+# five minutes it runs tools/site-stats from this repo's main branch and
+# commits stats.json to openrattleorg/stats when it changed. The page reads
+# https://raw.githubusercontent.com/openrattleorg/stats/main/stats.json.
+# The data lives in its own repo so its commits never reach a clone of
+# rattle. No secret: GitHub's own token reads public data and pushes here.
+name: stats
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stats
+
+jobs:
+  stats:
+    if: github.repository == 'openrattleorg/stats'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: data
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: openrattleorg/rattle
+          path: code
+          persist-credentials: false
+          sparse-checkout: tools/site-stats
+      - name: Ask GitHub
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node code/tools/site-stats/src/main.mjs data/stats.json
+      - name: Commit stats.json if it changed
+        working-directory: data
+        run: |
+          git add stats.json 2>/dev/null || exit 0
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "stats: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push -q

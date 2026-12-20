@@ -28,28 +28,34 @@
 /FUNCTIONALITY-CHECKLIST.yaml
 /REDTEST-CHECKLIST.yaml
 
-# The trusted base.
-/antt/kernels/                 @noler-projects
-/antt/crates/antt-core/        @noler-projects
-/antt/crates/antt-elab/        @noler-projects
-/antt/crates/antt-terms/       @noler-projects
-/antt/crates/antt-formats/     @noler-projects
-/antt/crates/antt-native/      @noler-projects
-/antt/lib/                     @noler-projects
-/antt/tools/                   @noler-projects
+# The trusted base. The core-maintainers team, which only the owner can
+# change, is a second code owner on the core: either approval lets another
+# person's PR merge. Build files, toolchain pins, vendored code, CI and this
+# file stay the owner's alone (MAINTAINERS, "Core maintainers").
+/antt/kernels/                 @noler-projects @openrattleorg/core-maintainers
+/antt/crates/antt-core/        @noler-projects @openrattleorg/core-maintainers
+/antt/crates/antt-elab/        @noler-projects @openrattleorg/core-maintainers
+/antt/crates/antt-terms/       @noler-projects @openrattleorg/core-maintainers
+/antt/crates/antt-formats/     @noler-projects @openrattleorg/core-maintainers
+/antt/crates/antt-native/      @noler-projects @openrattleorg/core-maintainers
+/antt/lib/                     @noler-projects @openrattleorg/core-maintainers
+/antt/tools/                   @noler-projects @openrattleorg/core-maintainers
 /antt/devloop.sh               @noler-projects
 /antt/Cargo.lock               @noler-projects
 /antt/rust-toolchain.toml      @noler-projects
-/rattle/logic/                 @noler-projects
-/rattle/library/               @noler-projects
-/rattle/compiler/              @noler-projects
-/rattle/bootstrap/             @noler-projects
+/rattle/logic/                 @noler-projects @openrattleorg/core-maintainers
+/rattle/library/               @noler-projects @openrattleorg/core-maintainers
+/rattle/compiler/              @noler-projects @openrattleorg/core-maintainers
+/rattle/bootstrap/             @noler-projects @openrattleorg/core-maintainers
 /rattle/bazel/                 @noler-projects
-/rattle/reference/             @noler-projects
-/x86-model/x86/                @noler-projects
-/x86-model/x86-user/           @noler-projects
+/rattle/reference/             @noler-projects @openrattleorg/core-maintainers
+/x86-model/x86/                @noler-projects @openrattleorg/core-maintainers
+/x86-model/x86-user/           @noler-projects @openrattleorg/core-maintainers
 /x86-model/lakefile.lean       @noler-projects
 **/lean-toolchain              @noler-projects
 **/third_party/                @noler-projects
+# Cryptography: a wrong cipher can pass its tests (rfcs/0000-https.md, step 0).
+/stack/crypto/                 @noler-projects @openrattleorg/core-maintainers
+/stack/tls/                    @noler-projects @openrattleorg/core-maintainers
 /.github/                      @noler-projects
 /tools/                        @noler-projects

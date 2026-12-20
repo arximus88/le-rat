@@ -727,7 +727,8 @@ fn a_check_says_and_writes_the_same_with_a_listener_and_without() {
         for d in c.modules.iter_mut().flat_map(|m| &mut m.decls) {
             (d.counters.elab_micros, d.counters.kernel_micros) = (0, 0);
         }
-        let dir = format!("{}", dir.display());
+        // (as `Debug` writes it)
+        let dir = dir.display().to_string().escape_debug().to_string();
         let whole = |m: &ModuleReport| format!("{m:?}").replace(&dir, "DIR");
         c.modules.iter().map(whole).collect()
     };

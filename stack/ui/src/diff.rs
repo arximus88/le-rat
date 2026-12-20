@@ -5,9 +5,10 @@
 //! patch into DOM or native calls, and only that step is trusted.
 //! The properties it keeps, tested in `tests.rs` and to become contracts:
 //! `apply(a, diff(a, b)) == b`, and a keyed child found in both trees is
-//! moved, never rebuilt.
+//! moved when its tag stays the same, including next to unkeyed siblings.
 
 use crate::element::{Element, Node};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A path is the child index at each level, from the root.
 pub type Path = Vec<usize>;
@@ -51,9 +52,13 @@ fn diff_at(old: &Element, new: &Element, path: &mut Path, out: &mut Vec<Patch>) 
 }
 
 fn diff_children(old: &Node, new: &Node, path: &mut Path, out: &mut Vec<Patch>) {
-    let keyed = match (unique_keys(old.children()), unique_keys(new.children())) {
-        (Some(a), Some(b)) => Some((a, b)),
-        _ => None,
+    let has_keys = old.children().iter().chain(new.children()).any(|child| {
+        matches!(child, Element::Node(node) if node.key_of().is_some())
+    });
+    let keyed = if has_keys {
+        identities(old.children()).zip(identities(new.children()))
+    } else {
+        None
     };
     // After this, child i of the live tree lines up with new child i.
     let matched: Vec<Option<&Element>> = match keyed {
@@ -69,20 +74,33 @@ fn diff_children(old: &Node, new: &Node, path: &mut Path, out: &mut Vec<Patch>) 
     }
 }
 
-/// Every child's key, when all children are nodes with distinct keys.
-fn unique_keys(children: &[Element]) -> Option<Vec<&str>> {
-    let mut keys: Vec<&str> = Vec::new();
+/// Number unkeyed siblings among themselves. An optional keyed child can
+/// appear between two text nodes without changing either one's identity.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Identity<'a> {
+    Key(&'a str),
+    Position(usize),
+}
+
+fn identities(children: &[Element]) -> Option<Vec<Identity<'_>>> {
+    let mut keys = BTreeSet::new();
+    let mut position = 0;
+    let mut ids = Vec::with_capacity(children.len());
     for child in children {
-        let key = match child {
-            Element::Node(node) => node.key_of()?,
-            Element::Text(_) => return None,
-        };
-        if keys.contains(&key) {
-            return None;
+        if let Element::Node(node) = child
+            && let Some(key) = node.key_of()
+        {
+            // A manually applied patch can bypass the builder's key check.
+            if !keys.insert(key) {
+                return None;
+            }
+            ids.push(Identity::Key(key));
+        } else {
+            ids.push(Identity::Position(position));
+            position += 1;
         }
-        keys.push(key);
     }
-    if keys.is_empty() { None } else { Some(keys) }
+    Some(ids)
 }
 
 fn resize_by_index<'a>(
@@ -94,50 +112,119 @@ fn resize_by_index<'a>(
     for index in (new.len()..old.len()).rev() {
         out.push(Patch::Remove { path: path.clone(), index });
     }
-    for index in old.len()..new.len() {
-        out.push(Patch::Insert { path: path.clone(), index, child: new[index].clone() });
+    for (index, child) in new.iter().enumerate().skip(old.len()) {
+        out.push(Patch::Insert { path: path.clone(), index, child: child.clone() });
     }
     (0..new.len()).map(|i| old.get(i)).collect()
 }
 
 fn reorder_keyed<'a>(
     old: &'a [Element],
-    old_keys: Vec<&str>,
-    new_keys: Vec<&str>,
+    old_keys: Vec<Identity<'_>>,
+    new_keys: Vec<Identity<'_>>,
     new: &Node,
     path: &Path,
     out: &mut Vec<Patch>,
 ) -> Vec<Option<&'a Element>> {
-    // The live list of (key, old index), kept in step with each patch.
-    let mut live: Vec<(&str, usize)> = Vec::new();
-    for (i, key) in old_keys.iter().enumerate() {
-        live.push((key, i));
-    }
-    for index in (0..live.len()).rev() {
-        if !new_keys.contains(&live[index].0) {
+    // Store the final index of each surviving child in its current order.
+    let targets: BTreeMap<_, _> = new_keys.into_iter().zip(0..).collect();
+    let mut matched = vec![None; targets.len()];
+    let mut live = Vec::with_capacity(old.len());
+    for (index, key) in old_keys.iter().enumerate().rev() {
+        if let Some(&to) = targets.get(key) {
+            matched[to] = Some(&old[index]);
+            live.push(to);
+        } else {
             out.push(Patch::Remove { path: path.clone(), index });
-            live.remove(index);
         }
     }
-    let mut matched = Vec::new();
-    for (to, key) in new_keys.iter().enumerate() {
-        match live.iter().position(|(k, _)| k == key) {
-            Some(from) => {
-                if from != to {
-                    out.push(Patch::Move { path: path.clone(), from, to });
-                    let entry = live.remove(from);
-                    live.insert(to, entry);
-                }
-                matched.push(Some(&old[live[to].1]));
-            }
-            None => {
-                out.push(Patch::Insert { path: path.clone(), index: to, child: new.children()[to].clone() });
-                live.insert(to, (key, usize::MAX));
-                matched.push(None);
-            }
+    live.reverse();
+
+    if !live.is_sorted() {
+        move_survivors(&live, matched.len(), path, out);
+    }
+    for (index, row) in matched.iter().enumerate() {
+        if row.is_none() {
+            out.push(Patch::Insert { path: path.clone(), index, child: new.children()[index].clone() });
         }
     }
     matched
+}
+
+// Any rows we leave in place form an increasing subsequence of destination
+// indices. Keep a longest one, then move each other survivor just once.
+fn move_survivors(order: &[usize], count: usize, path: &Path, out: &mut Vec<Patch>) {
+    let keep = stationary(order, count);
+    // Slot zero holds rows moved to the front. Every other slot starts
+    // with one survivor. Rows that stay in place anchor a group of moves.
+    let mut slot = vec![0; count];
+    let mut sizes = vec![0; order.len() + 1];
+    for (index, &target) in order.iter().enumerate() {
+        slot[target] = index + 1;
+        adjust(&mut sizes, index + 1, |n| *n += 1);
+    }
+
+    let mut anchor = 0;
+    for (target, &index) in slot.iter().enumerate() {
+        if index == 0 {
+            continue; // A new child. Insert it after moving the survivors.
+        }
+        if keep[target] {
+            anchor = index;
+        } else {
+            // Append to the last anchor's group. As in apply(), the
+            // destination is measured after removing the source.
+            let from = rows_before(&sizes, index);
+            adjust(&mut sizes, index, |n| *n -= 1);
+            let to = rows_before(&sizes, anchor + 1);
+            adjust(&mut sizes, anchor, |n| *n += 1);
+            out.push(Patch::Move { path: path.clone(), from, to });
+        }
+    }
+}
+
+/// The smallest possible tail at each length lets us extend a longest
+/// ordered subsequence. Follow the saved predecessors to mark its rows.
+fn stationary(order: &[usize], count: usize) -> Vec<bool> {
+    let mut tails = Vec::new();
+    let mut previous = vec![None; count];
+    for &target in order {
+        let length = tails.partition_point(|&end| end < target);
+        if length > 0 {
+            previous[target] = Some(tails[length - 1]);
+        }
+        if length == tails.len() {
+            tails.push(target);
+        } else {
+            tails[length] = target;
+        }
+    }
+    let mut keep = vec![false; count];
+    let mut next = tails.pop();
+    while let Some(i) = next {
+        keep[i] = true;
+        next = previous[i];
+    }
+    keep
+}
+
+// A zero-based Fenwick tree of slot sizes. Each operation walks at most
+// one step per bit, even when every row moves. rows_before(i) counts the rows
+// in slots 0..i, i.e. the current child index where slot i begins.
+fn rows_before(sizes: &[usize], mut i: usize) -> usize {
+    let mut count = 0;
+    while i > 0 {
+        count += sizes[i - 1];
+        i &= i - 1;
+    }
+    count
+}
+
+fn adjust(sizes: &mut [usize], mut i: usize, update: impl Fn(&mut usize)) {
+    while i < sizes.len() {
+        update(&mut sizes[i]);
+        i |= i + 1;
+    }
 }
 
 /// Applies patches in order. A patch that names a missing path is refused,

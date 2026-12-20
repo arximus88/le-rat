@@ -163,6 +163,30 @@ def _git(args, cwd=ROOT, text=False):
                           capture_output=True, text=text).stdout
 
 
+def says_something(run, repo):
+    """A push run of main in this repo that was not cancelled."""
+    return (run.get("event") == "push" and run.get("head_branch") == "main"
+            and (run.get("head_repository") or {}).get("full_name") == repo
+            and run.get("conclusion") != "cancelled")
+
+
+def main_runs(page_of, repo, pages=5):
+    """Finished runs of main, newest first, read until one says something.
+
+    page_of(n) is page n of the finished runs. Pushes to main share one
+    group, so a push that is still waiting when the next one comes ends
+    cancelled; on a busy day one page can hold nothing else, and stopping
+    there would call main red though a finished run lies on the next page.
+    """
+    runs = []
+    for n in range(1, pages + 1):
+        got = page_of(n)
+        runs += got
+        if not got or any(says_something(r, repo) for r in got):
+            break
+    return runs
+
+
 def main_red(runs, repo, jobs_of):
     """True unless the newest finished push run of main in this repo passed ci-ok.
 
@@ -171,11 +195,7 @@ def main_red(runs, repo, jobs_of):
     anything, main counts as red: the bot pauses rather than guess.
     """
     for run in runs:
-        if run.get("event") != "push" or run.get("head_branch") != "main":
-            continue
-        if (run.get("head_repository") or {}).get("full_name") != repo:
-            continue
-        if run.get("conclusion") == "cancelled":
+        if not says_something(run, repo):
             continue
         for j in jobs_of(run["id"]):
             if j.get("name") == "ci-ok":

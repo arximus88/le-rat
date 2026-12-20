@@ -1,0 +1,76 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// What a win64 export leaves as it found it, with exports that use many registers of their own, and
+// code that Rattle calls and that changes xmm6 to xmm14 as System V allows.
+
+// Floats past the sixth go in xmm6 and xmm7.
+fn sum8(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64) -> f64 {
+    a + b + c + d + e + f + g + h
+}
+
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_f8(x: f64) -> f64 {
+    sum8(x, x + 1.0, x + 2.0, x + 3.0, x + 4.0, x + 5.0, x + 6.0, x + 7.0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_f3(x: f64) -> f64 {
+    x * 2.0
+}
+
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_cmp(x: f64) -> f64 {
+    if x > 3.0 { x } else { 0.0 - x }
+}
+
+// Many floats alive at once: an optimizing build wants more than xmm0 to xmm7.
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_floaty(a: f64, b: f64, c: f64, d: f64) -> u64 {
+    let (x0, x1, x2, x3) = (a * 1.5, b * 2.5, c * 3.5, d * 4.5);
+    let (x4, x5, x6, x7) = (a + b, b + c, c + d, d + a);
+    let (x8, x9, x10, x11) = (a * b, b * c, c * d, d * a);
+    let (x12, x13, x14, x15) = (a - b, b - c, c - d, d - a);
+    let mut i = 0;
+    let mut acc = 0.0f64;
+    while i < 3 {
+        acc += x0 * x1 + x2 * x3 + x4 * x5 + x6 * x7 + x8 * x9 + x10 * x11 + x12 * x13 + x14 * x15;
+        i += 1;
+    }
+    (acc + x0 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14 + x15) as u64
+}
+
+unsafe extern "C" {
+    // Changes xmm6 to xmm14, which System V lets it.
+    safe fn sysv_clobber(x: u64) -> u64;
+    safe fn kept_by(which: i32) -> u64;
+    safe fn call_kept_exports() -> u64;
+}
+
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_calls_sysv(x: u64) -> u64 {
+    sysv_clobber(x) + 1
+}
+
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_vfloat(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) -> f64 {
+    a + b + c + d + e + f
+}
+
+pub fn run(failures: &mut u32) {
+    // Bit 0 to 7 are registers, 8 to 17 the low halves of xmm6 to xmm15, 18 to 27 their high halves.
+    let mut which = 0;
+    while which < 6 {
+        let mask = kept_by(which);
+        if mask != 0 {
+            println!("Rattle: kept_by({}): changed {:#x} (xmm low {:#x}, xmm high {:#x})", which, mask, (mask >> 8) & 0x3ff, (mask >> 18) & 0x3ff);
+            *failures += 1;
+        }
+        which += 1;
+    }
+    let seen = call_kept_exports();
+    if seen != 0 {
+        println!("Rattle: call_kept_exports: {} wrong", seen);
+        *failures += 1;
+    }
+}

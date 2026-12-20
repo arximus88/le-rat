@@ -78,7 +78,8 @@ fn nested_types_are_built_on_formers_and_the_controls_are_refused() {
     std::fs::create_dir_all(dir.join("src")).unwrap();
     let project = format!(
         r#"{{ "name": "scratch", "mounts": {{ "std": "{}" }} }}"#,
-        root.join("lib").display(),
+        // (slashes: a backslash is no letter of a JSON string)
+        root.join("lib").display().to_string().replace('\\', "/"),
     );
     std::fs::write(dir.join("antt-project.json"), project).unwrap();
     let mods: String = (MODULES.iter())

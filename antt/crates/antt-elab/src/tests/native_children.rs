@@ -296,6 +296,10 @@ fn a_child_has_what_its_core_text_declares() {
 
 /// A cache keeps the built-in modules. A load leaves what elaboration leaves, and a file that does not serve costs only its time.
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "a test program is linked without /Brepro there, so it has no build id and no cache keeps the built-in modules"
+)]
 fn a_cache_keeps_the_built_in_modules() {
     use crate::artifact::BuiltIn;
     use crate::session::{Fault, FaultAt, with_planted_fault};

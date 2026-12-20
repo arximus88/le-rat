@@ -13,10 +13,10 @@ from Rattle.syntax.specs.Internal.ItemTasks use Opens, gap_before, starts_of
 from Rattle.syntax.specs.Internal.Nesting use nested_rule, unlimited
 from Rattle.syntax.specs.Internal.Productions use
     any_import, attribute, attribute_list, const_item, declaration, enum_item, extern_item, file,
-    function, generic_list, ghost_item, ghost_use, impl_item, impl_types, import, item, item_list,
-    item_list_end, item_or_broken, items_up_to, modifiers, module_item, plain_function, skip_item,
-    static_item, struct_item, trait_item, trait_path, ty, type_alias, typed_value, use_item,
-    visibility, where_clause
+    function, generic_list, ghost_item, ghost_use, impl_generics, impl_item, impl_types, import,
+    item, item_list, item_list_end, item_or_broken, items_up_to, modifiers, module_item,
+    plain_function, skip_item, static_item, struct_item, trait_item, trait_path, ty, type_alias,
+    typed_value, use_item, visibility, where_clause
 from Rattle.syntax.specs.Internal.Spans use gap_of
 from Rattle.syntax.specs.Internal.State use here, state_of
 from Rattle.syntax.specs.Internal.Steps use
@@ -184,10 +184,18 @@ name = optional As (token Identifier)
 
 pub parser-items-impl_item-returns-clause-plans :
     goal.parser-items-impl_item-returns-clause-plans-goal
-unfolding impl_item
+unfolding impl_item impl_generics
 parser-items-impl_item-returns-clause-plans known =
+    let generics : state_of known.if-at_impl_generics.parser
+        ≡ impl_generics unlimited (state_of known.borrow-expect.new) =
+      elim known.if-at_impl_generics.branch [
+        | inl way ↦ grind_qf only (way.if-at_impl_generics.is, way.generic_list.ensures.value.0.4,
+            way.parser-is, known.at_impl_generics.ensures.value)
+        | inr way ↦ grind_qf only (way.if-at_impl_generics.is, way.close.ensures.value.0.4,
+            way.mark-generics.ensures.value.0, way.parser-is, known.at_impl_generics.ensures.value)
+      ] in
     let second : state_of (known).after-if-at.parser
-        ≡ polarity unlimited (state_of known.borrow-generic_list.new) =
+        ≡ polarity unlimited (state_of known.if-at_impl_generics.parser) =
       grind_qf only
         (known.at.ensures.passes, (known).after-if-at.branch, (known).after-if-at.branch) in
     let third = known.impl_types.ensures.value.0.4 in
@@ -196,8 +204,7 @@ parser-items-impl_item-returns-clause-plans known =
       grind_qf only
         (known.eat.ensures.found, known.eat.ensures.parses.0.4, known.if-eat.branch) in
     let first =
-      known.generic_list.ensures.value.0.4
-      ∙ ap (generic_list unlimited) known.expect.ensures.parses.0.4 in
+      generics ∙ ap (impl_generics unlimited) known.expect.ensures.parses.0.4 in
     let typed = third ∙ ap (impl_types unlimited) (second ∙ ap (polarity unlimited) first) in
     let head =
       known.where_clause.ensures.value.0.4
@@ -211,9 +218,15 @@ parser-items-impl_item-returns-clause-plans known =
 pub parser-items-impl_item-returns-clause-order :
     goal.parser-items-impl_item-returns-clause-order-goal
 parser-items-impl_item-returns-clause-order known =
-    let first : GoesOn known.args.parser.old known.borrow-generic_list.new =
-      grind only (known.expect.ensures.parses, known.generic_list.ensures.value) in
-    let second : GoesOn known.borrow-generic_list.new (known).after-if-at.parser =
+    let first : GoesOn known.args.parser.old known.if-at_impl_generics.parser =
+      elim known.if-at_impl_generics.branch [
+        | inl way ↦
+            grind only (known.expect.ensures.parses, way.generic_list.ensures.value, way.parser-is)
+        | inr way ↦
+            grind only (known.expect.ensures.parses, way.close.ensures.value,
+              way.mark-generics.ensures.value, way.parser-is)
+      ] in
+    let second : GoesOn known.if-at_impl_generics.parser (known).after-if-at.parser =
       grind only ((known).after-if-at.branch, (known).after-if-at.branch) in
     let third : GoesOn (known).after-if-at.parser known.borrow-impl_types.new =
       grind only known.impl_types.ensures.value in
@@ -222,8 +235,8 @@ parser-items-impl_item-returns-clause-order known =
         (known.eat.ensures.parses, known.if-eat.branch, known.where_clause.ensures.value) in
     let head =
       GoesOn-trans known.args.parser.old (known).after-if-at.parser known.borrow-where_clause.new
-        (GoesOn-trans known.args.parser.old known.borrow-generic_list.new (known).after-if-at.parser
-          first second)
+        (GoesOn-trans known.args.parser.old known.if-at_impl_generics.parser
+          (known).after-if-at.parser first second)
         (GoesOn-trans (known).after-if-at.parser known.borrow-impl_types.new
           known.borrow-where_clause.new third fourth) in
     let list = known.item_list.ensures.order in

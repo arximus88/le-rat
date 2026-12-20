@@ -90,6 +90,7 @@ fn written(dir: &Path, what: &str) {
 ///
 /// This fails if the command writes to, removes or replaces something of the user's.
 #[test]
+#[cfg(unix)] // (links and a socket)
 fn nothing_is_replaced_that_the_command_did_not_write() {
     use std::os::unix::fs::symlink;
     let dir = directory("in-the-way");
@@ -282,6 +283,7 @@ fn the_exit_statuses_are_as_the_page_says() {
 /// This fails if the command stops sizing its arena as the `antt` command does, or stops catching what
 /// the kernel raises when the arena is full.
 #[test]
+#[cfg(unix)] // (`ulimit -v`)
 fn a_full_arena_is_said_in_words() {
     let dir = directory("arena");
     let text: String = (0..100_000)
@@ -314,6 +316,7 @@ fn a_full_arena_is_said_in_words() {
 /// Under an address-space limit with no room for the working thread's 1 GiB stack, the command says so and ends with
 /// status 3, and an older OUT stays. (The input is named otherwise under the limit, so that a new OUT would have other bytes.)
 #[test]
+#[cfg(unix)] // (`ulimit -v`)
 fn no_room_for_the_working_thread_is_said_in_words() {
     let dir = directory("stack");
     let (status, said) = run(&dir, &["-o", "out", "good"]);
@@ -437,8 +440,12 @@ fn project(dir: &Path) {
         std::fs::create_dir_all(file.parent().expect("in a directory")).expect("directories");
         tree::write(file, "later : Type 1\nlater = ?\n").expect("writable");
     }
-    std::os::unix::fs::symlink(dir.join("outside/Real.antt"), dir.join("p/linked/M.antt"))
-        .expect("a link");
+    let (real, module) = (dir.join("outside/Real.antt"), dir.join("p/linked/M.antt"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(real, module).expect("a link");
+    // (a link needs rights on Windows: a copy, and the row that reads through a link is left out)
+    #[cfg(not(unix))]
+    std::fs::copy(real, module).expect("a copy");
     // (the helper passes links over)
     std::fs::write(dir.join("p/linked/Lib.antt"), "pub mod M\n").expect("writable");
 }
@@ -735,6 +742,7 @@ fn a_directory_that_cannot_be_exported_is_said_in_words() {
             2,
             &["a project file's name"][..],
         ),
+        #[cfg(unix)]
         (
             &["-o", "outside/Real.antt", "p/linked"][..],
             2,

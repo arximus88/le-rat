@@ -1,0 +1,150 @@
+// environment.rt: the command line, the environment, the paths and the process of the Windows layer. Run as
+//   environment.exe "a b" "c\"d" e
+// from `one.cmd`, which sets the variables that it needs. Prints `env ok` and returns 0, or says which check
+// failed and returns its number.
+use std::env;
+
+fn main() -> u8 {
+    // The command line.
+    let args: Vec<String> = env::args().collect();
+    if !(args.len() == 4 && args[1] == "a b" && args[2] == "c\"d" && args[3] == "e") {
+        say(&format!("args: {:?}\n", args));
+        return 1;
+    }
+    // `run_env.ps1` sets `TMP` to paths of 100 to 32,000 characters and says what `temp_dir` has to give
+    // (`RATTLE_TMPWANT`).
+    // 260 characters and more make the buffer of 261 units too small; over 260 the system leaves `TMP` out.
+    if let Ok(want) = env::var("RATTLE_TMPWANT") {
+        let got = env::temp_dir();
+        if got.to_str() != Some(want.as_str()) {
+            say(&format!("temp_dir: {} units, want {} units\n", got.as_os_str().len(), want.len()));
+            return 25;
+        }
+        say(&format!("temp ok {}\n", want.len()));
+        return 0;
+    }
+    // A variable, and the case of its name.
+    match env::var("PATH") {
+        Ok(_) => {}
+        Err(_) => return 2,
+    }
+    if env::var("path") != env::var("PATH") || env::var("Path") != env::var("PATH") {
+        return 3;
+    }
+    // The ones that run_env.ps1 sets: a space, an equals sign, a non-ASCII name and value.
+    if env::var("RATTLE_TEXT") != Ok("a b=c".to_string()) {
+        say(&format!("RATTLE_TEXT: {:?}\n", env::var("RATTLE_TEXT")));
+        return 4;
+    }
+    if env::var("rattle_text") != Ok("a b=c".to_string()) {
+        return 5;
+    }
+    if env::var("ÄÖÜ_ünï") != Ok("€𝄞 ü".to_string()) {
+        say(&format!("unicode: {:?}\n", env::var("ÄÖÜ_ünï")));
+        return 6;
+    }
+    // Only when `run_env.ps1` says so (it does not with -SkipUnicodeCase): a build whose imports lack
+    // `CompareStringOrdinal` compares non-ASCII names by bytes, and cannot pass this one.
+    if env::var_os("RATTLE_CASE").is_some() && env::var("äöü_ÜNÏ") != Ok("€𝄞 ü".to_string()) {
+        say(&format!("unicode, other case: {:?}\n", env::var("äöü_ÜNÏ")));
+        return 7;
+    }
+    // A lone surrogate in a value is U+FFFD, so that `vars()` cannot panic.
+    if env::var("RATTLE_LONE") != Ok("x\u{FFFD}y".to_string()) {
+        say(&format!("RATTLE_LONE: {:?}\n", env::var("RATTLE_LONE")));
+        return 22;
+    }
+    if env::var("RATTLE_NOT_SET").is_ok() {
+        return 8;
+    }
+    // A name that is not a variable's name: `RATTLE_TEXT=a` would find `b=c` in `RATTLE_TEXT=a b=c` by Linux's rule.
+    if env::var("").is_ok() || env::var("RATTLE_TEXT=a").is_ok() {
+        return 9;
+    }
+    // vars(): the entry for the working directory of a drive starts with `=`, and is listed as Rust lists it.
+    let mut drive_entries = 0;
+    let mut text_entries = 0;
+    for (name, value) in env::vars() {
+        // `=C:` is a drive's working directory; cmd also keeps `=ExitCode`, which is a number.
+        if name.starts_with('=') && name.ends_with(':') {
+            drive_entries += 1;
+            if name.len() != 3 || !value.contains('\\') {
+                say(&format!("drive entry: {:?}={:?}\n", name, value));
+                return 10;
+            }
+        }
+        if name == "RATTLE_TEXT" {
+            text_entries += 1;
+        }
+    }
+    if drive_entries == 0 {
+        say(&format!("no =C: entry\n"));
+        return 11;
+    }
+    if text_entries != 1 {
+        return 12;
+    }
+    if env::var("=C:").is_err() && env::var("=c:").is_err() && env::var("=D:").is_err() {
+        return 13;
+    }
+    // The rule for an empty command line, which Windows never gives (it makes a line from the program's path), reads
+    // the path of the program's file with `GetModuleFileNameW`: here it is called by itself.
+    let path = std::os::windows::wide::from_wide_lossy(std::os::windows::env::command_line::program_path().as_slice());
+    if !(path.len() > 15 && path[1] == b':' && path[2] == b'\\' && path.ends_with(b"\\environment.exe")) {
+        say(&format!("program_path: {:?}\n", String::from_utf8_lossy(path.as_slice())));
+        return 23;
+    }
+    // Paths.
+    let temp = env::temp_dir();
+    let text = temp.to_str().unwrap_or("");
+    let letters = text.as_bytes();
+    if !(letters.len() >= 4 && letters[1] == b':' && letters[2] == b'\\' && text.ends_with('\\')) {
+        say(&format!("temp_dir: {}\n", text));
+        return 14;
+    }
+    match env::home_dir() {
+        Some(home) => {
+            if home.to_str().unwrap_or("").len() < 4 {
+                return 15;
+            }
+        }
+        None => return 16,
+    }
+    if env::consts::OS != "windows" || env::consts::FAMILY != "windows" || env::consts::EXE_SUFFIX != ".exe"
+        || env::consts::DLL_SUFFIX != ".dll" || env::consts::DLL_PREFIX != "" || env::consts::ARCH != "x86_64" {
+        return 17;
+    }
+    // The process.
+    let id = std::process::id();
+    if id == 0 {
+        return 18;
+    }
+    let cpus = match std::thread::available_parallelism() {
+        Ok(n) => n.get(),
+        Err(_) => return 19,
+    };
+    if cpus < 1 {
+        return 20;
+    }
+    // `run_env.ps1` says how many processors the process may use: all of them, and 2 under `start /affinity 3`
+    // (`one.cmd`).
+    if let Ok(text) = env::var("RATTLE_CPUS") {
+        if text.parse::<usize>().ok() != Some(cpus) {
+            say(&format!("cpus: {} but RATTLE_CPUS={}\n", cpus, text));
+            return 24;
+        }
+    }
+    say(&format!("pid={} cpus={}\n", id, cpus));
+    say(&format!("env ok\n"));
+    0
+}
+
+/// Writes to standard output with `WriteFile` itself, since `println!` needs the streams of the Windows layer, which
+/// are another step.
+fn say(text: &str) {
+    use std::os::windows::kernel32::{GetStdHandle, WriteFile};
+    let mut written: u32 = 0;
+    unsafe {
+        WriteFile(GetStdHandle(0xFFFF_FFF5), text.as_ptr(), text.len() as u32, &mut written, core::ptr::null_mut());
+    }
+}

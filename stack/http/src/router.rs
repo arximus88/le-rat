@@ -7,10 +7,13 @@
 //! only segment by segment, never by prefix; the first route added wins;
 //! a path some route has but not for this method gives `NotAllowed` with
 //! every method it does allow, so the server can answer 405 with `Allow`;
-//! a parameter with broken percent encoding matches nothing.
+//! a parameter with broken percent encoding matches nothing; a `fallback`
+//! gets what no route takes (an unknown path and a known path with another
+//! method alike), and a route always comes before it.
 
 pub struct Router<H> {
     routes: Vec<Route<H>>,
+    fallback: Option<H>,
 }
 
 struct Route<H> {
@@ -34,7 +37,7 @@ pub enum Found<'a, H> {
 
 impl<H> Default for Router<H> {
     fn default() -> Self {
-        Router { routes: Vec::new() }
+        Router { routes: Vec::new(), fallback: None }
     }
 }
 
@@ -56,6 +59,14 @@ impl<H> Router<H> {
         self
     }
 
+    /// The handler for every request that no route takes, whatever its
+    /// method and path, with no parameters. It decides between 404 and 405
+    /// itself, so a layer around the whole router sees both (`middleware`).
+    pub fn fallback(mut self, handler: H) -> Router<H> {
+        self.fallback = Some(handler);
+        self
+    }
+
     pub fn find(&self, method: &str, path: &str) -> Found<'_, H> {
         let segments: Vec<&str> = split(path).collect();
         let mut allowed: Vec<String> = Vec::new();
@@ -67,6 +78,9 @@ impl<H> Router<H> {
             if !allowed.contains(&route.method) {
                 allowed.push(route.method.clone());
             }
+        }
+        if let Some(handler) = &self.fallback {
+            return Found::Route(handler, Vec::new());
         }
         if allowed.is_empty() { Found::NotFound } else { Found::NotAllowed(allowed) }
     }

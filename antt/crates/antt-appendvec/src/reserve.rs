@@ -4,7 +4,9 @@
 //! The reservation under an [`AppendVec`](crate::AppendVec): `cap` bytes of address space
 //! mapped `PROT_NONE` — committed nowhere, charged against no overcommit limit in any Linux
 //! mode or on macOS — and made readable-writable in chunks, by the writer, as the written
-//! prefix approaches the writable frontier. A too-small
+//! prefix approaches the writable frontier. The chunks start small and double, up to
+//! [`CHUNK`], so that a table that is barely written commits barely anything: Windows charges
+//! memory when it is committed, not when it is touched. A too-small
 //! address-space limit (`ulimit -v`) shows HERE, at reservation, as an error the caller reports
 //! and exits on; nothing faults later on that account.
 //!
@@ -16,9 +18,15 @@
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// How much of the reservation is made writable at a time: large enough that the system call
-/// is rare (one per 64 MiB written), small enough that commit charge tracks use.
-const CHUNK: usize = 64 << 20;
+/// The most that is made writable at a time: large enough that the system call is rare (one
+/// per 64 MiB written), small enough that commit charge tracks use.
+pub(crate) const CHUNK: usize = 64 << 20;
+
+/// The least that is made writable at a time, and so what a table that has had one entry
+/// written commits. A chunk is as large as what is writable already, between this and
+/// [`CHUNK`]: the calls are few (at most ten from nothing to `CHUNK`) and what is committed is
+/// never more than twice what was written, until `CHUNK`.
+pub(crate) const FIRST_CHUNK: usize = 256 << 10;
 
 /// True only under Miri (`cargo miri` alone sets `cfg(miri)`), which checks the crate's `unsafe`
 /// against Rust's aliasing and memory models (docs/parallelism.md, "Tested how"). Miri models an
@@ -34,9 +42,10 @@ pub enum ReserveError {
     /// `mmap` refused: usually the process's address-space limit (`RLIMIT_AS`, `ulimit -v`) is
     /// below what was asked; `errno` says.
     Refused { bytes: usize, errno: i32 },
-    /// `mprotect` refused to make an interner index's reservation writable (the index is
-    /// committed whole when made): usually the system's commit limit under strict overcommit
-    /// accounting, or a memory limit on the process; `errno` says.
+    /// `mprotect` refused to make a tier of an interner index writable (a tier is committed
+    /// when the index is made, or when the writer fills the one before it; `bytes` is what was
+    /// asked for): usually the system's commit limit under strict overcommit accounting, or a
+    /// memory limit on the process; `errno` says.
     CommitRefused { bytes: usize, errno: i32 },
     /// the sizes asked for overflow the address computations
     TooLarge,
@@ -172,6 +181,26 @@ mod sys {
         debug_assert_eq!(r, 0, "munmap failed: errno {}", super::errno());
     }
 
+    /// The bytes of `[p, p + len)` that the process may read and write, from the kernel's list of
+    /// its mappings.
+    #[cfg(all(test, not(miri), target_os = "linux"))]
+    pub(super) fn committed_in(p: *mut u8, len: usize) -> usize {
+        let (lo, hi) = (p as usize, p as usize + len);
+        let maps = std::fs::read_to_string("/proc/self/maps").expect("/proc/self/maps");
+        let mut committed = 0;
+        for line in maps.lines() {
+            let mut fields = line.split_whitespace();
+            let (range, perms) = (fields.next().unwrap(), fields.next().unwrap());
+            let (from, to) = range.split_once('-').unwrap();
+            let from = usize::from_str_radix(from, 16).unwrap();
+            let to = usize::from_str_radix(to, 16).unwrap();
+            if perms.starts_with("rw") {
+                committed += to.min(hi).saturating_sub(from.max(lo));
+            }
+        }
+        committed
+    }
+
     pub(super) fn page_size() -> usize {
         // SAFETY: sysconf has no preconditions.
         let p = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
@@ -213,6 +242,22 @@ mod sys {
         fn VirtualAlloc(address: *mut c_void, size: usize, kind: u32, protect: u32) -> *mut c_void;
         fn VirtualFree(address: *mut c_void, size: usize, kind: u32) -> i32;
         fn GetSystemInfo(info: *mut SystemInfo);
+        #[cfg(all(test, not(miri)))]
+        fn VirtualQuery(address: *const c_void, info: *mut MemoryInfo, length: usize) -> usize;
+    }
+
+    /// `MEMORY_BASIC_INFORMATION`, which `VirtualQuery` fills.
+    #[cfg(all(test, not(miri)))]
+    #[repr(C)]
+    struct MemoryInfo {
+        base_address: *mut c_void,
+        allocation_base: *mut c_void,
+        allocation_protect: u32,
+        partition_id: u16,
+        region_size: usize,
+        state: u32,
+        protect: u32,
+        kind: u32,
     }
 
     pub(super) fn address_space_limit() -> Option<usize> {
@@ -263,6 +308,27 @@ mod sys {
         debug_assert_ne!(r, 0, "VirtualFree failed: error {}", super::errno());
     }
 
+    /// The bytes of `[p, p + len)` that are committed, from `VirtualQuery`'s walk over the pages.
+    #[cfg(all(test, not(miri)))]
+    pub(super) fn committed_in(p: *mut u8, len: usize) -> usize {
+        let (mut at, end, mut committed) = (p as usize, p as usize + len, 0);
+        while at < end {
+            // SAFETY: MemoryInfo is integers and pointers, so zeroed is a valid value of it.
+            let mut info: MemoryInfo = unsafe { std::mem::zeroed() };
+            // SAFETY: VirtualQuery only writes the struct passed to it, whose size is given, and
+            // reads no memory of the range it asks about.
+            let got =
+                unsafe { VirtualQuery(at as *const c_void, &mut info, size_of::<MemoryInfo>()) };
+            assert_ne!(got, 0, "VirtualQuery failed: error {}", super::errno());
+            let to = (at + info.region_size).min(end);
+            if info.state == MEM_COMMIT {
+                committed += to - at;
+            }
+            at = to;
+        }
+        committed
+    }
+
     pub(super) fn page_size() -> usize {
         // SAFETY: GetSystemInfo only writes the struct passed to it, which is all-integer and
         // pointer fields, so zeroed is a valid value of it.
@@ -279,11 +345,13 @@ mod sys {
 }
 
 /// One anonymous private mapping: `len` bytes (whole pages) from `start`, of which the first
-/// `writable` (a multiple of `CHUNK`, or `len`) are `PROT_READ | PROT_WRITE` and the rest
+/// `writable` (whole pages) are `PROT_READ | PROT_WRITE` and the rest
 /// `PROT_NONE` (under Miri all of it is accessible: see `MIRI`). Unmapped on drop.
 pub(crate) struct Region {
     start: NonNull<u8>,
     len: usize,
+    /// the page size, kept so that the slow path of `ensure_writable` asks the system once
+    page: usize,
     /// bytes from `start` that are readable and writable; only grows; advanced by the one
     /// writer (ensure_writable takes &self because the Region sits in the shared AppendVec, but
     /// only the Writer calls it — a relaxed atomic is enough for its own later reads, and
@@ -299,9 +367,12 @@ impl Region {
             align <= page,
             "alignment {align} above the page size {page}: the system cannot guarantee it"
         );
-        // ensure_writable advances the frontier by whole CHUNKs and mprotect wants page-aligned
+        // ensure_writable advances the frontier by whole chunks and mprotect wants page-aligned
         // addresses (it returns EINVAL otherwise — every later push would be refused, no UB)
-        assert_eq!(CHUNK % page, 0, "CHUNK is not a whole number of pages");
+        assert!(
+            CHUNK.is_multiple_of(page) && FIRST_CHUNK.is_multiple_of(page),
+            "a chunk is not a whole number of pages"
+        );
         // at least one page, a whole number of pages
         let len = bytes
             .max(1)
@@ -323,6 +394,7 @@ impl Region {
         Ok(Region {
             start,
             len,
+            page,
             writable: AtomicUsize::new(0),
         })
     }
@@ -331,31 +403,55 @@ impl Region {
         self.start
     }
 
-    /// Make at least the first `upto` bytes writable (no-op if they already are). Called by the
-    /// one writer before it writes below `upto`. `Err(errno)` if the system will not commit
-    /// more (strict overcommit accounting, or a resident-memory limit).
+    /// Make at least the first `upto` bytes writable (no-op if they already are), in a chunk as
+    /// large as what is writable now, between `FIRST_CHUNK` and `CHUNK`. Called by the one
+    /// writer before it writes below `upto`. `Err(errno)` if the system will not commit more
+    /// (strict overcommit accounting, or a resident-memory limit).
     #[inline]
     pub(crate) fn ensure_writable(&self, upto: usize) -> Result<(), i32> {
         let have = self.writable.load(Ordering::Relaxed);
         if upto <= have {
             return Ok(());
         }
-        // (checked only past the early return, which most calls take; that return needs no check, since
-        // `have` never exceeds `len`)
+        self.grow(have, upto, have.clamp(FIRST_CHUNK, CHUNK))
+    }
+
+    /// Make at least the first `upto` bytes writable, and no more than the page they end in
+    /// (no-op if they already are): for a caller that knows what it will use, as the index
+    /// does, tier by tier. Called by the one writer, like `ensure_writable`.
+    pub(crate) fn ensure_writable_exact(&self, upto: usize) -> Result<(), i32> {
+        let have = self.writable.load(Ordering::Relaxed);
+        if upto <= have {
+            return Ok(());
+        }
+        self.grow(have, upto, self.page)
+    }
+
+    /// The slow path of both: advance the frontier from `have` to the first multiple of `step`
+    /// (a whole number of pages) that is at least `upto`, but not past the reservation's end.
+    #[cold]
+    fn grow(&self, have: usize, upto: usize, step: usize) -> Result<(), i32> {
+        // (the callers' early return needs no such check, since `have` never exceeds `len`)
         assert!(
             upto <= self.len,
             "asked to make bytes writable past the reservation's end"
         );
-        // advance by whole chunks, never past the reservation
-        let want = upto.div_ceil(CHUNK).saturating_mul(CHUNK).min(self.len);
+        let want = upto.div_ceil(step).saturating_mul(step).min(self.len);
         if !MIRI {
             // SAFETY: [start + have, start + want) lies inside this mapping (want <= len) and is
-            // page-aligned at both ends (have and want are multiples of CHUNK or equal len, all
-            // multiples of the page size).
+            // page-aligned at both ends: have is the want of an earlier call (or 0), and each want
+            // is a multiple of a step or equal to len, where every step and len are whole pages.
             unsafe { sys::commit(self.start.as_ptr().add(have), want - have) }?;
         }
         self.writable.store(want, Ordering::Relaxed);
         Ok(())
+    }
+
+    /// How many bytes of this reservation the system has committed, by asking it (the tests'
+    /// way to see what the code above does).
+    #[cfg(all(test, not(miri), any(windows, target_os = "linux")))]
+    pub(crate) fn committed_bytes(&self) -> usize {
+        sys::committed_in(self.start.as_ptr(), self.len)
     }
 }
 

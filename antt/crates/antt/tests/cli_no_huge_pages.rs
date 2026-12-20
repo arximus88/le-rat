@@ -3,6 +3,8 @@
 
 //! A running `antt` has transparent huge pages turned off, however its allocator was built.
 
+#![cfg(target_os = "linux")] // (`/proc`)
+
 mod common;
 
 use std::io::{Read, Write};

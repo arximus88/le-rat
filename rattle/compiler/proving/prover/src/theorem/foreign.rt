@@ -127,6 +127,12 @@ fn find_all(
         let reason = Name::new("a pointer to a C function has no contract");
         all.push(Named::new(id, it.name().clone(), (None, reason)));
     }
+    if let Some(id) = plan.items().lang(LangItem::Win64Fn)
+        && let Some(it) = whole.declaration(id)
+    {
+        let reason = Name::new("a pointer to a win64 function has no contract");
+        all.push(Named::new(id, it.name().clone(), (None, reason)));
+    }
     all
 }
 
@@ -154,6 +160,9 @@ fn heading(plan: &Plan<'_>, item: &Item, signature: &Signature) -> Result<String
 
 #[never_panics]
 fn refusal(plan: &Plan<'_>, item: &Item, signature: &Signature) -> Option<&'static str> {
+    if signature.is_win64() {
+        return Some("a verdict doesn't cover the Microsoft x64 convention yet");
+    }
     if !signature.is_foreign() {
         return Some("foreign code may call it, and nothing holds that to its `requires`");
     }

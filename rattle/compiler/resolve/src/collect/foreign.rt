@@ -22,6 +22,8 @@ pub(crate) enum Foreign {
     Function {
         implementation: Implementation,
         is_unsafe: bool,
+        /// It is in an `extern "win64"` block, which the Microsoft x64 convention governs.
+        is_win64: bool,
     },
     /// It has this foreign path.
     Type(Name),
@@ -34,6 +36,7 @@ struct Block<'s> {
     rust_path: Option<&'s str>,
     is_linked: bool,
     is_unsafe: bool,
+    is_win64: bool,
 }
 
 impl<'a, 's> Collector<'a, 's> {
@@ -147,9 +150,10 @@ impl<'s> Block<'s> {
 
         let (attributes, is_unsafe) = (item.attributes(), item.is_unsafe());
         let is_linked = matches!(abi.value(), Ok(Literal::String("Rattle")));
+        let is_win64 = matches!(abi.value(), Ok(Literal::String("win64")));
         let rust_path = match abi.value() {
-            Ok(Literal::String("C" | "Rattle")) if is_unsafe => None,
-            Ok(Literal::String("C" | "Rattle")) => {
+            Ok(Literal::String("C" | "win64" | "Rattle")) if is_unsafe => None,
+            Ok(Literal::String("C" | "win64" | "Rattle")) => {
                 return Err((span, Error::Foreign(ForeignError::SafeExtern)));
             }
             Ok(Literal::String("Rust")) => Some(path_in(attributes, "rust_path")?.ok_or((
@@ -163,6 +167,7 @@ impl<'s> Block<'s> {
             rust_path,
             is_linked,
             is_unsafe,
+            is_win64,
         })
     }
 
@@ -206,6 +211,7 @@ impl<'s> Block<'s> {
         Ok(Foreign::Function {
             implementation,
             is_unsafe,
+            is_win64: self.is_win64,
         })
     }
 

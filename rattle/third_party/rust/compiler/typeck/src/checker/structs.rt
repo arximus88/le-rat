@@ -131,10 +131,12 @@ impl<'src> Checker<'src> {
         !self.hides_fields(variant)
     }
 
-    /// A program that named a `PinRef`'s field could pin any place.
+    /// A program that named a `PinRef`'s field could pin any place, and one that named a `Win64Fn`'s could
+    /// take the `ExternFn` out of it, and call it with the C convention.
     fn can_name(&self, item: &Item, field: &Field) -> bool {
         self.cx.scope().can_see(field.visibility())
-            && (item.lang() != Some(LangItem::PinRef) || self.cx.is_in_library())
+            && (!matches!(item.lang(), Some(LangItem::PinRef | LangItem::Win64Fn))
+                || self.cx.is_in_library())
     }
 
     /// Reports a field that is private.

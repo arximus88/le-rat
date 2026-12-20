@@ -10,7 +10,7 @@ It needs x86-64 Linux with AVX2, glibc 2.34 or later, `bash`, coreutils, the com
 | `REPEATS` | How many times everything is timed. The default is 5. |
 | `FILES` | A regular expression, such as `canterbury`, that chooses two or more files to time |
 | `MIRROR` | The URL of a folder that has each download under its own name |
-| `PROGRAMS` | A folder with our three drivers, built already |
+| `PROGRAMS` | A folder with our three drivers, built already. Set it to replace the drivers in an existing `WORK`. |
 | `RUN_UNDER` | A command, such as a sandbox, that runs each step after the downloads. Give its full path. |
 
 ## Codecs

@@ -28,6 +28,134 @@ pub fn antt_program() -> &'static str {
     &PROGRAM
 }
 
+/// What antt printed, as text, with each relative path in it written with `/` as on Unix: antt writes the system's own separator,
+/// so on Windows `.\src\A.antt:1:2: …` is `./src/A.antt:1:2: …` here. Only a word that is a path is changed (a `\` of the text stays), and nothing is
+/// changed elsewhere.
+#[allow(dead_code)] // (each test crate uses some of these)
+pub fn said(bytes: &[u8]) -> String {
+    slashed(&String::from_utf8_lossy(bytes))
+}
+
+/// [`said`] of text that is one already.
+#[allow(dead_code)]
+pub fn slashed(text: &str) -> String {
+    if !cfg!(windows) {
+        return text.to_owned();
+    }
+    let text = whole_paths(text);
+    let ends = |c: char| c.is_whitespace() || "`\"'(),;<>[]{}".contains(c);
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while !rest.is_empty() {
+        let (word, after) = match rest.find(ends) {
+            Some(0) => rest.split_at(rest[..].chars().next().map_or(1, char::len_utf8)),
+            Some(at) => rest.split_at(at),
+            None => (rest, ""),
+        };
+        out.push_str(&if a_relative_path(word) {
+            word.replace('\\', "/")
+        } else {
+            word.to_owned()
+        });
+        rest = after;
+    }
+    out
+}
+
+/// `text` with the separators of each path that starts with a drive letter, as in `C:\dir with spaces\f.antt:1:2`, written `/`: the path
+/// ends at the first `.antt` or `.json` after it, and never goes past a line.
+fn whole_paths(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(":\\") {
+        // (not a JSON string's `C:\\`)
+        let drive = at > 0
+            && rest.as_bytes()[at - 1].is_ascii_alphabetic()
+            && rest.as_bytes().get(at + 2) != Some(&b'\\');
+        let alone = at < 2 || !rest.as_bytes()[at - 2].is_ascii_alphanumeric();
+        let line = rest[at..].find('\n').unwrap_or(rest.len() - at);
+        let end = [".antt", ".json"]
+            .iter()
+            .filter_map(|ext| rest[at..at + line].find(ext).map(|k| k + ext.len()))
+            .min();
+        match end.filter(|_| drive && alone) {
+            Some(end) => {
+                out.push_str(&rest[..at - 1]);
+                out.push_str(&rest[at - 1..at + end].replace('\\', "/"));
+                rest = &rest[at + end..];
+            }
+            None => {
+                out.push_str(&rest[..at + 2]);
+                rest = &rest[at + 2..];
+            }
+        }
+    }
+    out + rest
+}
+
+/// A word like `.\src\A.antt`, `src\A.antt:3:4:` or `cache\l.oantt`: names between single backslashes, and a place after them if any.
+fn a_relative_path(word: &str) -> bool {
+    let mut path = word.trim_end_matches(':');
+    while let Some((before, number)) = path.rsplit_once(':') {
+        if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+        path = before;
+    }
+    let name =
+        |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || "_.-".contains(c));
+    path.contains('\\') && path.split('\\').all(name)
+}
+
+/// The URI of `file`, as an editor writes it: on Windows a drive letter follows three slashes, and the separators are `/`.
+#[allow(dead_code)]
+pub fn file_uri(file: &std::path::Path) -> String {
+    let path = unix_path(&file.display().to_string());
+    format!(
+        "file://{}{path}",
+        if path.starts_with('/') { "" } else { "/" }
+    )
+}
+
+/// `path` with `/` for each separator, on Windows.
+#[allow(dead_code)]
+pub fn unix_path(path: &str) -> String {
+    match cfg!(windows) {
+        true => path.replace('\\', "/"),
+        false => path.to_owned(),
+    }
+}
+
+/// The same for a JSON document: each `file` is written with `/`.
+#[allow(dead_code)]
+pub fn slashed_files(doc: &mut serde_json::Value) {
+    if !cfg!(windows) {
+        return;
+    }
+    match doc {
+        serde_json::Value::Object(map) => {
+            for (key, value) in map.iter_mut() {
+                match value {
+                    serde_json::Value::String(path) if key == "file" => {
+                        *path = path.replace('\\', "/")
+                    }
+                    // (`files`: the paths of a document, by number)
+                    serde_json::Value::Array(paths) if key == "files" => {
+                        for item in paths.iter_mut() {
+                            if let serde_json::Value::String(path) = item {
+                                *path = unix_path(path);
+                            }
+                        }
+                    }
+                    _ => slashed_files(value),
+                }
+            }
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(slashed_files),
+        _ => {}
+    }
+}
+
 /// The Python that runs antt's tools: the one that `PYTHON3` names, as under Bazel, or else the one on the path.
 pub fn python3() -> String {
     std::env::var("PYTHON3").map_or_else(|_| "python3".to_string(), |path| whole(&path))

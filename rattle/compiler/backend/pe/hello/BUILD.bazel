@@ -1,0 +1,14 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_binary")
+
+# `write_hello PATH` writes hello.exe, a Windows program. It runs on Linux, and no verdict covers it.
+rattle_binary(
+    name = "write_hello",
+    proved = False,
+    deps = [
+        "//compiler/backend/pe",
+        "//library/std",
+    ],
+)

@@ -1,0 +1,32 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// A Windows program, which std_windows.sh compiles and a Windows machine has to run: reads standard input to its end
+// and prints how many bytes came and their sum. Standard input is not a console, so this is `ReadFile`, and the end
+// of a pipe is `ERROR_BROKEN_PIPE`, which must be the end of the input and no error. Run it with a file of known
+// bytes (with 0x1A, a CR LF and 0xFF in it, and more than one read takes, 1,024,009 bytes) in these ways, and compare
+// the line it prints with the bytes' count and sum: `prog.exe < FILE`, `type FILE | prog.exe`, and an empty FILE
+// (`total 0 sum 0`).
+use std::io::Read;
+
+fn main() {
+    let mut total = 0usize;
+    let mut sum = 0u64;
+    let mut buffer = vec![0u8; 65536];
+    loop {
+        match std::io::stdin().read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => {
+                total += n;
+                for byte in &buffer[..n] {
+                    sum += *byte as u64;
+                }
+            }
+            Err(error) => {
+                println!("error {:?}", error);
+                std::process::exit(9);
+            }
+        }
+    }
+    println!("total {} sum {}", total, sum);
+}

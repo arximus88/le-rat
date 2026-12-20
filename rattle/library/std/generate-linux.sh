@@ -523,3 +523,7 @@ is_current : map (λ (it : String × _). it.0) shapes ≡
 $(fmt -w 100 <<< "    $(list $(each '"%s"' $(cut -d ' ' -f 1 <<< "$calls")))")
 is_current = refl"
 antt fmt proofs/Lib.antt
+
+# The Windows twins are os/linux.rt and intrinsics.rt with bodies for the system calls.
+# Write them again from the file just made.
+python3 ../../tests/unproved/std_windows/seam/gen.py src

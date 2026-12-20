@@ -1,0 +1,9 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The Windows twin of `host.rt`, which Windows reads in its place.
+
+/// Whether `\` ends a folder in the paths that the program gets.
+pub fn splits_at_backslash() -> bool {
+    true
+}

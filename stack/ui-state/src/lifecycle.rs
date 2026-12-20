@@ -36,6 +36,11 @@ impl Lifecycle {
         self.children.entry(key.to_owned()).or_insert_with(build)
     }
 
+    /// The child named `key`, if it was built.
+    pub fn child_mut(&mut self, key: &str) -> Option<&mut Self> {
+        self.children.get_mut(key)
+    }
+
     /// Remove this child and all its descendants. Their destroy hooks run
     /// before this returns, even if they were still waiting for the view.
     pub fn remove_child(&mut self, key: &str) -> bool {

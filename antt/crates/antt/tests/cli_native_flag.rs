@@ -1036,7 +1036,7 @@ fn the_language_server_goes_by_the_project_file() {
     ] {
         let dir = project_with("lsp", key);
         let file = dir.join("src/Sums.antt");
-        let uri = format!("file://{}", file.display());
+        let uri = common::file_uri(&file);
         let source = serde_json::to_string(&std::fs::read_to_string(&file).unwrap()).unwrap();
         let messages = [
             r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#
@@ -1090,7 +1090,7 @@ fn an_open_document_is_told_that_its_project_file_has_changed() {
     use serde_json::{Value, json};
     let dir = project_with("lsp-open", "");
     let (project, file) = (dir.join("antt-project.json"), dir.join("src/Sums.antt"));
-    let uri = format!("file://{}", file.display());
+    let uri = common::file_uri(&file);
     let source = std::fs::read_to_string(&file).unwrap();
     let hover = json!({"jsonrpc": "2.0", "id": 2, "method": "textDocument/hover", "params": {
         "textDocument": {"uri": uri}, "position": {"line": 0, "character": 0}}});

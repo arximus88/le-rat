@@ -93,6 +93,7 @@ fn function_with<'a>(
             Foreign::Function {
                 implementation,
                 is_unsafe,
+                ..
             },
         ) => (implementation.clone(), *is_unsafe),
         _ if drops_foreign_value(definitions.items(), entry.home.owner) => (

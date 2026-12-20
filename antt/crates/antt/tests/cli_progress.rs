@@ -91,6 +91,7 @@ impl Drop for Project {
 }
 
 #[test]
+#[cfg(unix)] // (a pseudo-terminal)
 fn a_terminal_is_shown_the_line_and_then_what_a_pipe_gets() {
     let (project, python) = (Project::new(), common::python3());
     for (what, count, doing) in [
@@ -108,6 +109,7 @@ fn a_terminal_is_shown_the_line_and_then_what_a_pipe_gets() {
 }
 
 #[test]
+#[cfg(unix)] // (a pseudo-terminal)
 fn a_terminal_that_cannot_use_the_line_does_not_get_it() {
     let (project, python) = (Project::new(), common::python3());
     for set in [("CI", "true"), ("TERM", "dumb"), ("ANTT_CACHE_DEBUG", "1")] {

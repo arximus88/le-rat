@@ -53,7 +53,8 @@ fn check(tag: &str, body: &str) -> std::process::Output {
     let dir = tmp.join(format!("grind-rec-wit-{tag}-{}", common::unique()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let at = |p: &str| root.join(p).display().to_string();
+    // (slashes: a backslash is no letter of a JSON string)
+    let at = |p: &str| root.join(p).display().to_string().replace('\\', "/");
     let project = format!(
         r#"{{ "name": "scratch", "src": ".", "native-extensions": ["nat"],
   "mounts": {{ "native": "{}", "std": "{}" }} }}"#,

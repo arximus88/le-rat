@@ -5,7 +5,8 @@
 -- message: declare `f` after the block
 -- code: match-mutual-function-has-no-argument-to-recurse-on f
 -- Every function of a `mutual` block recurses on one of its arguments (matches §11.9.2). `f` writes names alone, and takes `y` apart in its body: it bars the block, and is told so,
--- at its own name. No call is at fault: `g n` is as structural as a call can be.
+-- at its own name. No call is at fault. `f` calls `g`, and that joins them: a block is cut apart where no call joins its functions (matches §11.9, accept/clauses/AMutualBlockWhoseFunctionsNoCallJoinsIsCutApart),
+-- so a call is what keeps `f` in the block. Nothing calls `f`: it goes after the block.
 -- twin: accept/clauses/EachFunctionOfABlockRecursesOnOneOfItsArgumentsTwin.antt; its `f-k`; broken: `f-k` stands in the block
 data ℕ : Type 0 where
   zero : ℕ
@@ -15,7 +16,7 @@ data ⊥ : Type 0 where
 
 abbrev mutual
   f : ℕ → ⊥ → ℕ
-  f n y = elim y [ ]
+  f n y = g (elim y [ ])
   g : ℕ → ℕ
   g zero    = zero
   g (suc n) = g n

@@ -246,6 +246,7 @@ impl Signature {
             is_test_with_result: false,
             inline,
             is_extern_c: false,
+            is_win64: false,
             export: None,
             is_asm: false,
             is_cold: false,
@@ -313,6 +314,12 @@ impl Signature {
         self.is_extern_c
     }
 
+    /// Whether it follows the Microsoft x64 convention: `extern "win64"`. Then `is_extern_c` holds too,
+    /// since the function crosses the border all the same.
+    pub fn is_win64(&self) -> bool {
+        self.is_win64
+    }
+
     /// The symbol that foreign code calls it by.
     pub fn export(&self) -> Option<&Name> {
         self.export.as_ref()
@@ -323,6 +330,13 @@ impl Signature {
     {
         self.is_extern_c = true;
         self.export = export;
+    }
+
+    /// Makes it an `extern "win64"` function. It is `extern` already.
+    pub fn make_win64(&mut self)
+        ensures { (self.new.owner ≡ self.old.owner) × (self.new.ty ≡ self.old.ty) }
+    {
+        self.is_win64 = true;
     }
 
     /// If so, its body is the reference for some machine code.

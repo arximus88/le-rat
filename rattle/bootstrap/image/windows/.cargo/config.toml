@@ -1,0 +1,7 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# The C runtime goes into the DLL, which then needs only the system's own DLLs. Its entry point starts the runtime when the loader
+# maps the DLL, so rattle.exe does nothing for it.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

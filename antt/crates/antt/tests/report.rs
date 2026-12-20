@@ -158,7 +158,10 @@ fn report_goldens() {
         }
         let out = cmd.arg(rel).output().expect("antt runs");
         let got: serde_json::Value = match serde_json::from_slice(&out.stdout) {
-            Ok(v) => antt_elab::report::keys_sorted(normalized(v)),
+            Ok(mut v) => {
+                common::slashed_files(&mut v);
+                antt_elab::report::keys_sorted(normalized(v))
+            }
             Err(e) => {
                 failures.push(format!(
                     "{}: stdout is not JSON ({e}); stderr: {}",
@@ -1558,7 +1561,9 @@ fn a_report_carries_an_imported_modules_diagnostics() {
     };
     let in_file = |span: &serde_json::Value, tail: &str| {
         assert!(
-            span["file"].as_str().is_some_and(|f| f.ends_with(tail)),
+            span["file"]
+                .as_str()
+                .is_some_and(|f| common::unix_path(f).ends_with(tail)),
             "{span}"
         );
     };

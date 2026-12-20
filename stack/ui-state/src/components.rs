@@ -1,0 +1,386 @@
+//! Components: plain functions from typed props to elements, kept as a
+//! tree of instances that each hold their own state and rerun only when
+//! they must.
+//!
+//! Owns: `Tree` (the instances, their state and their last output),
+//! `Scope` (what a component sees while it renders: its state hooks, its
+//! reader id and `child` to use another component like a tag) and
+//! `State<T>` handles. Never absorbs: signals, diffing or the renderer; a
+//! caller wakes instances with `wake` from `Signals::take_woken` and diffs
+//! the assembled view with `ui::diff`. Tested in `tests/components.rs`.
+//!
+//! A component is any `Fn(&P, &mut Scope) -> Element`, usually a plain
+//! `fn`. Props are checked at compile time like any argument; children
+//! are a prop like any other, an `Element` the parent built. An instance
+//! is named by the function, then by its key, or else by its place among
+//! its parent's unkeyed child calls, so it keeps its state across reruns
+//! and a keyed one keeps it when its list is reordered. It reruns when its
+//! props differ (`!=`) from the last ones, when its own state is set, or
+//! when it is woken because a signal it read changed; otherwise its last
+//! output is reused, and a parent that reruns does not rerun it.
+//!
+//! Each `fn` item has its own type, which is what tells two components
+//! apart. Function pointers (`fn(&P, &mut Scope) -> Element` values) share
+//! one type per signature, so components passed that way are told apart
+//! only by key and place.
+
+use crate::signals::Reader;
+use std::any::{Any, TypeId, type_name};
+use std::collections::BTreeMap;
+use std::marker::PhantomData;
+use std::rc::Rc;
+use ui::element::{Element, Node};
+
+/// The tag that stands for a child component in its parent's output
+/// until the tree assembles the view.
+const PLACEHOLDER: &str = "rattle-component";
+const INSTANCE: &str = "data-rattle-instance";
+
+type Run = Rc<dyn Fn(&dyn Any, &mut Scope) -> Element>;
+
+/// Where a child sits among its parent's child calls.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Slot {
+    Key(String),
+    Index(usize),
+}
+
+struct Instance {
+    kind: TypeId,
+    slot: Slot,
+    path: String,
+    props: Box<dyn Any>,
+    run: Run,
+    hooks: Vec<Box<dyn Any>>,
+    children: Vec<u64>,
+    output: Element,
+    dirty: bool,
+}
+
+/// A piece of one instance's state. Copy it freely; it reads nothing once
+/// its instance is gone.
+pub struct State<T> {
+    instance: u64,
+    slot: usize,
+    kind: PhantomData<fn() -> T>,
+}
+
+impl<T> Clone for State<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for State<T> {}
+
+impl<T> PartialEq for State<T> {
+    fn eq(&self, other: &Self) -> bool {
+        (self.instance, self.slot) == (other.instance, other.slot)
+    }
+}
+
+impl<T> std::fmt::Debug for State<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "State({}#{})", self.instance, self.slot)
+    }
+}
+
+/// What one `render` did.
+#[derive(Debug, PartialEq)]
+pub struct Rendered {
+    /// The whole view, every component in place.
+    pub view: Element,
+    /// The instances that ran, parents before children, by path such as
+    /// `/app/badge:b` (keyed) or `/app/title[0]` (unkeyed, by place).
+    pub reran: Vec<String>,
+    /// Readers of instances that are gone; unsubscribe them from signals.
+    pub dropped: Vec<Reader>,
+}
+
+/// Every live component instance.
+#[derive(Default)]
+pub struct Tree {
+    instances: BTreeMap<u64, Instance>,
+    root: Option<u64>,
+    next: u64,
+    reran: Vec<String>,
+    dropped: Vec<Reader>,
+}
+
+/// What a component sees while it renders.
+pub struct Scope<'t> {
+    tree: &'t mut Tree,
+    id: u64,
+    path: String,
+    hooks: Vec<Box<dyn Any>>,
+    hook: usize,
+    unkeyed: usize,
+    old: Vec<u64>,
+    children: Vec<u64>,
+}
+
+impl Tree {
+    pub fn new() -> Tree {
+        Tree::default()
+    }
+
+    /// Render from `root`: the first time everything runs; after that only
+    /// the instances whose props, state or signals changed.
+    pub fn render<P, F>(&mut self, root: F, props: P) -> Rendered
+    where
+        P: PartialEq + 'static,
+        F: Fn(&P, &mut Scope) -> Element + 'static,
+    {
+        let mut old: Vec<u64> = self.root.into_iter().collect();
+        let id = self.place(&mut old, "", Slot::Index(0), root, props);
+        for gone in old {
+            self.drop_instance(gone);
+        }
+        self.root = Some(id);
+        let view = self.assemble_instance(id);
+        Rendered {
+            view,
+            reran: std::mem::take(&mut self.reran),
+            dropped: std::mem::take(&mut self.dropped),
+        }
+    }
+
+    /// Mark the instances behind these readers to rerun on the next
+    /// render, as when `Signals::take_woken` names them. Unknown readers
+    /// are skipped.
+    pub fn wake(&mut self, readers: impl IntoIterator<Item = Reader>) {
+        for reader in readers {
+            if let Some(instance) = self.instances.get_mut(&(reader as u64)) {
+                instance.dirty = true;
+            }
+        }
+    }
+
+    /// The value of a piece of state, while its instance lives.
+    pub fn get<T: 'static>(&self, state: State<T>) -> Option<&T> {
+        self.instances.get(&state.instance)?.hooks.get(state.slot)?.downcast_ref()
+    }
+
+    /// Set a piece of state and rerun its instance on the next render.
+    /// Returns false when the instance is gone.
+    pub fn set<T: 'static>(&mut self, state: State<T>, value: T) -> bool {
+        self.update(state, |slot| *slot = value)
+    }
+
+    /// Change a piece of state in place and rerun its instance on the next
+    /// render. Returns false when the instance is gone.
+    pub fn update<T: 'static>(&mut self, state: State<T>, change: impl FnOnce(&mut T)) -> bool {
+        let Some(instance) = self.instances.get_mut(&state.instance) else {
+            return false;
+        };
+        let Some(slot) = instance.hooks.get_mut(state.slot).and_then(|hook| hook.downcast_mut()) else {
+            return false;
+        };
+        change(slot);
+        instance.dirty = true;
+        true
+    }
+
+    /// How many instances are alive.
+    pub fn len(&self) -> usize {
+        self.instances.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.instances.is_empty()
+    }
+
+    /// Find or make the instance for one child call, give it its props,
+    /// and bring its output up to date.
+    fn place<P, F>(&mut self, old: &mut Vec<u64>, parent: &str, slot: Slot, render: F, props: P) -> u64
+    where
+        P: PartialEq + 'static,
+        F: Fn(&P, &mut Scope) -> Element + 'static,
+    {
+        let kind = TypeId::of::<F>();
+        let run: Run = Rc::new(move |props: &dyn Any, cx: &mut Scope| {
+            render(props.downcast_ref::<P>().expect("an instance keeps the props type of its function"), cx)
+        });
+        let found = old.iter().position(|id| {
+            self.instances.get(id).is_some_and(|instance| instance.kind == kind && instance.slot == slot)
+        });
+        let id = match found {
+            Some(at) => {
+                let id = old.remove(at);
+                let instance = self.instances.get_mut(&id).expect("found above");
+                if instance.props.downcast_ref::<P>() != Some(&props) {
+                    instance.props = Box::new(props);
+                    instance.dirty = true;
+                }
+                instance.run = run;
+                id
+            }
+            None => {
+                let id = self.next;
+                self.next += 1;
+                let name = type_name::<F>().rsplit("::").next().unwrap_or("component");
+                let path = match &slot {
+                    Slot::Key(key) => format!("{parent}/{name}:{key}"),
+                    Slot::Index(_) if parent.is_empty() => format!("/{name}"),
+                    Slot::Index(index) => format!("{parent}/{name}[{index}]"),
+                };
+                self.instances.insert(
+                    id,
+                    Instance {
+                        kind,
+                        slot,
+                        path,
+                        props: Box::new(props),
+                        run,
+                        hooks: Vec::new(),
+                        children: Vec::new(),
+                        output: Element::text(""),
+                        dirty: true,
+                    },
+                );
+                id
+            }
+        };
+        self.visit(id);
+        id
+    }
+
+    /// Rerun the instance if it must; either way, reach its children.
+    fn visit(&mut self, id: u64) {
+        let instance = self.instances.get(&id).expect("visited instances are alive");
+        if !instance.dirty {
+            for child in instance.children.clone() {
+                self.visit(child);
+            }
+            return;
+        }
+        let mut instance = self.instances.remove(&id).expect("checked above");
+        self.reran.push(instance.path.clone());
+        let run = Rc::clone(&instance.run);
+        let mut scope = Scope {
+            tree: self,
+            id,
+            path: instance.path.clone(),
+            hooks: std::mem::take(&mut instance.hooks),
+            hook: 0,
+            unkeyed: 0,
+            old: std::mem::take(&mut instance.children),
+            children: Vec::new(),
+        };
+        let output = run(instance.props.as_ref(), &mut scope);
+        let Scope { hooks, old, children, .. } = scope;
+        for gone in old {
+            self.drop_instance(gone);
+        }
+        instance.hooks = hooks;
+        instance.children = children;
+        instance.output = output;
+        instance.dirty = false;
+        self.instances.insert(id, instance);
+    }
+
+    fn drop_instance(&mut self, id: u64) {
+        if let Some(instance) = self.instances.remove(&id) {
+            self.dropped.push(id as Reader);
+            for child in instance.children {
+                self.drop_instance(child);
+            }
+        }
+    }
+
+    fn assemble_instance(&self, id: u64) -> Element {
+        let instance = &self.instances[&id];
+        let mut view = self.assemble(&instance.output);
+        if let (Slot::Key(key), Element::Node(node)) = (&instance.slot, &view)
+            && node.key_of().is_none()
+        {
+            view = Element::node(node.clone().key(key));
+        }
+        view
+    }
+
+    /// Put each child's output where its placeholder stands.
+    fn assemble(&self, element: &Element) -> Element {
+        let Element::Node(node) = element else {
+            return element.clone();
+        };
+        if node.tag() == PLACEHOLDER
+            && let Some(id) = placeholder_id(node)
+            && self.instances.contains_key(&id)
+        {
+            return self.assemble_instance(id);
+        }
+        let children: Vec<Element> = node.children().iter().map(|child| self.assemble(child)).collect();
+        if children == node.children() {
+            return element.clone();
+        }
+        let mut rebuilt = Node::new(node.tag()).expect("the tag was valid when built");
+        if let Some(key) = node.key_of() {
+            rebuilt = rebuilt.key(key);
+        }
+        for (name, value) in node.attrs() {
+            rebuilt = rebuilt.attr(name, value).expect("the attributes were valid when built");
+        }
+        Element::node(rebuilt.with_children(children).expect("the children were valid when built"))
+    }
+}
+
+fn placeholder_id(node: &Node) -> Option<u64> {
+    node.attrs().iter().find(|(name, _)| name == INSTANCE)?.1.parse().ok()
+}
+
+impl Scope<'_> {
+    /// This component's own piece of state, made with `init` on its first
+    /// render and kept after that. Call the state hooks of a component in
+    /// the same order every render; a different type in the same place
+    /// panics.
+    pub fn state<T: 'static>(&mut self, init: impl FnOnce() -> T) -> State<T> {
+        let slot = self.hook;
+        self.hook += 1;
+        if slot == self.hooks.len() {
+            self.hooks.push(Box::new(init()));
+        } else if !self.hooks[slot].is::<T>() {
+            panic!("{}: state hook {slot} changed type; call hooks in the same order every render", self.path);
+        }
+        State { instance: self.id, slot, kind: PhantomData }
+    }
+
+    /// The value of one of this component's own pieces of state. A handle
+    /// from another component panics: pass values down as props instead.
+    pub fn get<T: 'static>(&self, state: State<T>) -> &T {
+        assert_eq!(state.instance, self.id, "{}: read another component's state; pass the value as a prop", self.path);
+        self.hooks[state.slot].downcast_ref().expect("a handle keeps its type")
+    }
+
+    /// The id to read signals with, so `Tree::wake` can rerun this
+    /// component alone when one of them changes.
+    pub fn reader(&self) -> Reader {
+        self.id as Reader
+    }
+
+    /// Use another component like a tag. `key` names it among its
+    /// siblings; without one it is named by its place among this
+    /// component's unkeyed child calls. Returns a stand-in to put in this
+    /// component's output, children props included, where the child's
+    /// view goes.
+    pub fn child<P, F>(&mut self, key: Option<&str>, render: F, props: P) -> Element
+    where
+        P: PartialEq + 'static,
+        F: Fn(&P, &mut Scope) -> Element + 'static,
+    {
+        let slot = match key {
+            Some(key) => Slot::Key(key.to_string()),
+            None => {
+                self.unkeyed += 1;
+                Slot::Index(self.unkeyed - 1)
+            }
+        };
+        let id = self.tree.place(&mut self.old, &self.path, slot, render, props);
+        self.children.push(id);
+        let mut stand_in = Node::new(PLACEHOLDER).expect("a valid tag");
+        if let Some(key) = key {
+            stand_in = stand_in.key(key);
+        }
+        Element::node(stand_in.attr(INSTANCE, &id.to_string()).expect("a valid attribute"))
+    }
+}

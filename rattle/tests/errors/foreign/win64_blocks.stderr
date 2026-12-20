@@ -1,0 +1,19 @@
+error: what an `extern "C"`, `extern "win64"` or `extern "Rattle"` block declares is assumed, so it must be `unsafe`
+ --> win64_blocks.rt:7:8
+  |
+7 | extern "win64" {
+  |        ^^^^^^^
+
+error: not supported yet: ABIs other than "C", "win64", "Rattle" and "Rust"
+  --> win64_blocks.rt:11:15
+   |
+11 | unsafe extern "win64-unwind" {
+   |               ^^^^^^^^^^^^^^
+
+error: not supported yet: statics in `extern` blocks
+  --> win64_blocks.rt:16:12
+   |
+16 |     static NAME: u32;
+   |            ^^^^
+
+found 3 errors

@@ -1,7 +1,15 @@
 # The project's web page (site/) on Cloudflare Pages (project "openrattle"),
-# served at https://openrattle.org/. The daily run refreshes the fork table.
-# Deploying needs the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets;
-# without them the job still builds the page, so a broken build shows up.
+# served at https://openrattle.org/. This workflow builds the page on every
+# change and once a day, so a broken build or a fork table that no longer has
+# us first shows up here. It does not publish: the Cloudflare login is kept
+# off GitHub, on the maintainer's Mac, so the publish step below is skipped
+# (it would run again if the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
+# secrets were ever set). The page is published from the Mac instead, by
+# tools/maintainer/land-pr.sh when a pull request changes site/.
+# The numbers on the page do not wait for a publish: a scheduled GitHub Action
+# (tools/site-stats) writes them to stats.json in openrattleorg/stats and
+# site/live-stats.js reads that file in the browser. The numbers a build
+# writes into the page are only what a visitor sees until that file loads.
 name: pages
 
 on:
@@ -9,7 +17,7 @@ on:
     branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml", ".github/wrangler/**", ".github/scripts/build_site.sh", ".github/scripts/fork_table.py"]
   schedule:
-    - cron: "17 3 * * *"  # daily, to refresh the fork table
+    - cron: "17 3 * * *"  # daily build check only (nothing is published): fails if another fork has passed us
   workflow_dispatch:
 
 permissions:
@@ -46,3 +54,15 @@ jobs:
           npm ci --prefix .github/wrangler --ignore-scripts --no-audit --no-fund
           .github/wrangler/node_modules/.bin/wrangler pages deploy "$RUNNER_TEMP/site" --project-name=openrattle \
             --branch=main --commit-hash="$GITHUB_SHA"
+      - name: Tell search engines the page changed (IndexNow)
+        # Bing, and the AI answers built on it, learn of each change at once. The
+        # key is public by design: site/58f95b5365f1c266f480793292ad9e16.txt proves the site is ours.
+        if: github.event_name == 'push'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || exit 0  # not published, so nothing to announce
+          urls=$(grep -o '<loc>[^<]*' "$RUNNER_TEMP/site/sitemap.xml" | sed 's/<loc>//' | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
+          body=$(printf '{"host":"openrattle.org","key":"58f95b5365f1c266f480793292ad9e16","keyLocation":"https://openrattle.org/58f95b5365f1c266f480793292ad9e16.txt","urlList":%s}' "$urls")
+          curl -sS -m 30 -o /dev/null -w 'IndexNow: HTTP %{http_code}\n' -H 'Content-Type: application/json; charset=utf-8' \
+            -d "$body" https://api.indexnow.org/indexnow || echo "::warning::IndexNow ping failed"

@@ -25,7 +25,9 @@ use crate::state::{
     Cube, CubeOrigin, Down, Entry, Label, Member, Present, Standing, State, Variable,
 };
 use crate::stop::{Asking, finish};
-use crate::text::{CallId, Form, Function, Pat, PatPlace, Pool, Unserved};
+use crate::text::{
+    Call, CallId, Clause, Form, Function, FunctionId, Pat, PatPlace, Pool, Unserved,
+};
 use crate::tree::{self, Alive};
 use crate::why::{
     Across, Bar, Barred, CallAt, Column, Descent, Ended, Made, MutualWhy, Pulls, Why,
@@ -34,6 +36,12 @@ use crate::{depend, faces, judge, lower};
 
 /// The functions of a `mutual` block, compiled together: one term for each, in the block's order.
 /// [`crate::tree::compile_block`] calls it. One function alone goes by 11.3.
+///
+/// The block is cut into the connected components of its calls read undirectionally (11.9): each
+/// component is compiled on its own, and only a part that is a true cycle of calls meets the
+/// block's conditions. A call connects its two members whichever way it runs, so no call ever
+/// crosses between the components. A block no cut parts goes whole, as before — one component
+/// ([`the_parts_of_the_calls`]).
 pub fn together<S: Sem>(s: &mut S, block: &[Function<S::T>]) -> Made<S, Vec<Tm<S>>> {
     let first = match block {
         [] => return Ok(Vec::new()),
@@ -43,7 +51,11 @@ pub fn together<S: Sem>(s: &mut S, block: &[Function<S::T>]) -> Made<S, Vec<Tm<S
     for f in block {
         tree::held_to_the_grammar(s, Form::Clauses, f)?;
     }
-    with_every_root(s, block, Vec::new()).map_err(|ended| match ended {
+    let made = match the_parts_of_the_calls(block) {
+        None => with_every_root(s, block, Vec::new()),
+        Some(parts) => each_part_on_its_own(s, block, &parts),
+    };
+    made.map_err(|ended| match ended {
         // A stop that no rule beneath has settled is settled here, with the root for its rule (19.7).
         Ended::Stopped(stop) => {
             let asking = Asking::of(Asked::new(Rule::Root, Premise::Guard), Vec::new());
@@ -51,6 +63,161 @@ pub fn together<S: Sem>(s: &mut S, block: &[Function<S::T>]) -> Made<S, Vec<Tm<S
         }
         refusal @ Ended::Refused(_) => refusal,
     })
+}
+
+/// The block's members cut into the connected components of its calls read undirectionally, each
+/// component the positions of its members in the block. `None` when there is one component and the
+/// block goes whole. A call connects its caller and its callee whichever way the call runs, so no
+/// call can cross between the components: each part holds every call of its members.
+fn the_parts_of_the_calls<T: Types>(block: &[Function<T>]) -> Option<Vec<Vec<usize>>> {
+    let parts = the_connected_components(block);
+    (parts.len() > 1).then_some(parts)
+}
+
+/// The connected components of the block's call graph read undirectionally: each component is
+/// reached from its first member through the calls of its members, whichever way they run, so a
+/// call can never cross between the components. Each component is its members' positions, in
+/// order. A member that calls itself joins no one by it alone.
+fn the_connected_components<T: Types>(block: &[Function<T>]) -> Vec<Vec<usize>> {
+    let n = block.len();
+    // The graph read undirectionally: each call joins its caller and its callee, so each of them
+    // lists the other.
+    let mut joins: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (i, f) in block.iter().enumerate() {
+        for c in f.clauses.iter() {
+            for call in c.calls.iter() {
+                let j = call.of.0 as usize;
+                if j < n {
+                    joins[i].push(j);
+                    joins[j].push(i);
+                }
+            }
+        }
+    }
+    let mut seen = vec![false; n];
+    let mut parts: Vec<Vec<usize>> = Vec::new();
+    for root in 0..n {
+        if seen[root] {
+            continue;
+        }
+        // Breadth-first from the root, over each reached member's joins.
+        seen[root] = true;
+        let mut part = vec![root];
+        let mut queue = vec![root];
+        while let Some(v) = queue.pop() {
+            for &w in joins[v].iter() {
+                if !seen[w] {
+                    seen[w] = true;
+                    part.push(w);
+                    queue.push(w);
+                }
+            }
+        }
+        part.sort_unstable();
+        parts.push(part);
+    }
+    parts
+}
+
+/// Each part of a cut block on its own: one term for every member, at its place in the block.
+fn each_part_on_its_own<S: Sem>(
+    s: &mut S,
+    block: &[Function<S::T>],
+    parts: &[Vec<usize>],
+) -> Made<S, Vec<Tm<S>>> {
+    let mut terms: Vec<Option<Tm<S>>> = vec![None; block.len()];
+    for part in parts {
+        let made = s.scope(|s| one_part(s, block, part))?;
+        for (k, tm) in part.iter().zip(made) {
+            terms[*k] = Some(tm);
+        }
+    }
+    Ok(terms
+        .into_iter()
+        .map(|tm| tm.expect("every member of a cut block is compiled"))
+        .collect())
+}
+
+/// One part of a cut block: a lone function goes by 11.3 and keeps its own number; a true cycle of
+/// two or more is renumbered within itself, compiled together, and its terms put back at the
+/// block's places. A call of a part runs to a member of the same part — the components are the
+/// connected components of the calls read undirectionally — so every call of the part's text is
+/// kept and renumbered within the part.
+fn one_part<S: Sem>(s: &mut S, block: &[Function<S::T>], part: &[usize]) -> Made<S, Vec<Tm<S>>> {
+    let [k] = part else {
+        // A true cycle: renumber it within itself, that the parts' indexing of a call's callee holds.
+        let place: HashMap<FunctionId, usize> = part
+            .iter()
+            .enumerate()
+            .map(|(j, &k)| (block[k].id, j))
+            .collect();
+        let own = |call: &Call<S::T>| place.get(&call.of).copied();
+        let members: Vec<Function<S::T>> = part
+            .iter()
+            .enumerate()
+            .map(|(j, &k)| {
+                let f = &block[k];
+                Function {
+                    id: FunctionId(j as u32),
+                    at: f.at,
+                    ty: f.ty,
+                    binders: f.binders.clone(),
+                    explicit: f.explicit,
+                    clauses: f
+                        .clauses
+                        .iter()
+                        .map(|c| Clause {
+                            calls: c
+                                .calls
+                                .iter()
+                                .filter_map(|call| {
+                                    let j = own(call)?;
+                                    Some(Call {
+                                        of: FunctionId(j as u32),
+                                        ..call.clone()
+                                    })
+                                })
+                                .collect(),
+                            ..c.clone()
+                        })
+                        .collect(),
+                }
+            })
+            .collect();
+        let made = together(s, &members).map_err(|ended| match ended {
+            Ended::Stopped(stop) => Ended::Stopped(stop),
+            Ended::Refused(failed) => {
+                // The refusal names members by their place in the part; tell it by their place in
+                // the block, which is what the error tells read through `judge.members`.
+                let back: Vec<FunctionId> = part.iter().map(|&k| block[k].id).collect();
+                Ended::Refused(failed.remap_members(&back))
+            }
+        })?;
+        return Ok(made);
+    };
+    // A lone function: 11.3. It keeps its own number, and the calls to other parts are dropped.
+    let f = &block[*k];
+    let alone = Function {
+        id: f.id,
+        at: f.at,
+        ty: f.ty,
+        binders: f.binders.clone(),
+        explicit: f.explicit,
+        clauses: f
+            .clauses
+            .iter()
+            .map(|c| Clause {
+                calls: c
+                    .calls
+                    .iter()
+                    .filter(|call| call.of == f.id)
+                    .cloned()
+                    .collect(),
+                ..c.clone()
+            })
+            .collect(),
+    };
+    Ok(vec![tree::compile(s, &alone)?])
 }
 
 /// A member at its root (3.8).

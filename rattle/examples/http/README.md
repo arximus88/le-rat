@@ -8,10 +8,12 @@ A request often passes through several programs, such as a proxy and then a serv
 
 ## What is proved
 
-[`Grammar.antt`](grammar/src/Grammar.antt) follows the rules of [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112) and [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110), and names the section of each. `IsHead front found` says that the bytes `front` are the head `found`. [`Reading.antt`](grammar/src/Reading.antt) has the function `head`, which takes a head from the start of a text. [`Heads.antt`](grammar/src/Heads.antt) proves two theorems.
+[`Grammar.antt`](grammar/src/Grammar.antt) follows the rules of [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112) and [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110), and names the section of each. `IsHead front found` says that the bytes `front` are the head `found`. [`Reading.antt`](grammar/src/Reading.antt) has the function `head`, which takes a head from the start of a text. [`Heads.antt`](grammar/src/Heads.antt) proves two theorems about heads.
 
 - **`head_reads`**: the function finds a head just where the grammar has one, and gives the same one and the same rest.
 - **`one_head`**: no text starts with two different heads, however it goes on. So two programs that keep to this grammar agree on what a head says and on where it ends.
+
+[`Host.antt`](grammar/src/Host.antt) and [`Requests.antt`](grammar/src/Requests.antt) add the rule of RFC 9112 section 3.2 for the `Host` field: an HTTP/1.1 request has exactly one, any request has at most one, and the value is a host with an optional port (RFC 9110 section 7.2), or empty. `request` is `head` plus that rule, and `request_reads` and `one_request` are the two theorems again for it. The rule is a function, like the others in `Host.antt`, not a relation. The value is stricter than RFC 3986 section 3.2.2: a name is letters, digits and `- . _ ~` (no percent escapes, no sub-delimiters, which host confusion tricks use), and an IP-literal is checked by its bytes only (hex digits, `:` and `.`), not by how they group. IPvFuture is refused.
 
 [`Values.antt`](grammar/src/Values.antt) proves that the short definition of a field's value in the grammar is what the rules of RFC 9110 come to. [`Examples.antt`](grammar/src/Examples.antt) has requests that are read, and some known tricks that are refused.
 
@@ -31,12 +33,12 @@ Where RFC 9112 leaves a recipient a choice, the grammar takes the strict side:
 
 ## The parser
 
-The web stack's parser, [`stack/http`](../../../stack/http/README.md), is plain Rust. [`Cases.antt`](grammar/src/Cases.antt) proves what `head` does with each request head in [`stack/http/heads.txt`](../../../stack/http/heads.txt), and the tests of that crate hold the parser to the same list: it may refuse more than the grammar, never less.
+The web stack's parser, [`stack/http`](../../../stack/http/README.md), is plain Rust. [`Cases.antt`](grammar/src/Cases.antt) proves what `request` does with each request head in [`stack/http/heads.txt`](../../../stack/http/heads.txt), and the tests of that crate hold the parser to the same list: it may refuse more than the grammar, never less.
 
 ## What isn't covered
 
-- The four forms of a request target. The grammar takes any run of visible ASCII characters.
-- What fields mean. It doesn't ask for `Host`, and doesn't look at `Content-Length` or `Transfer-Encoding`. So nothing is said yet about where the body ends, which is the other half of request smuggling.
+- The four forms of a request target. The grammar takes any run of visible ASCII characters. So it does not say that a `Host` is to be ignored when the target is in absolute form (RFC 9112 section 3.2.2), and the parser, which reads only a path, refuses such a target.
+- What fields mean. Apart from `Host`, it doesn't look at `Content-Length` or `Transfer-Encoding`. So nothing is said yet about where the body ends, which is the other half of request smuggling.
 - Limits on the size of a head. A server needs one.
 - Responses.
 

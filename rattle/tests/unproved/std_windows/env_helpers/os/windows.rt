@@ -1,0 +1,81 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The modules of `std::os::windows` that the program runs (copied here by the test script, as they are in `std`), and
+//! a `kernel32` of its own, since the real one imports from Windows. Each function is the real one's signature with
+//! a body that the program can steer, or a plain answer.
+
+pub mod env;
+pub mod error;
+pub mod wide;
+
+pub mod kernel32 {
+    pub fn GetLastError() -> u32 {
+        0
+    }
+    pub fn GetCommandLineW() -> *const u16 {
+        core::ptr::null()
+    }
+    pub fn GetModuleFileNameW(_module: usize, _file_name: *mut u16, _size: u32) -> u32 {
+        0
+    }
+    pub fn GetEnvironmentStringsW() -> *mut u16 {
+        core::ptr::null_mut()
+    }
+    pub fn FreeEnvironmentStringsW(_environment: *mut u16) -> i32 {
+        1
+    }
+    pub fn GetCurrentProcess() -> usize {
+        usize::MAX
+    }
+    pub fn GetCurrentProcessId() -> u32 {
+        4242
+    }
+    pub fn GetActiveProcessorCount(_group: u16) -> u32 {
+        16
+    }
+    pub fn GetProcessAffinityMask(_process: usize, process_mask: *mut usize, system_mask: *mut usize) -> i32 {
+        unsafe {
+            *process_mask = 0b11;
+            *system_mask = 0xFFFF;
+        }
+        1
+    }
+
+    /// What `CompareStringOrdinal` answers for two strings of units, as the page says (1 less, 2 equal, 3 greater, 0
+    /// failure): the counts are in units without a zero, and only with `ignore_case` are letters compared without
+    /// case. The program's own table of upper case is the Latin-1 and Greek letters that its checks use.
+    pub fn CompareStringOrdinal(
+        first: *const u16, first_length: i32, second: *const u16, second_length: i32, ignore_case: i32,
+    ) -> i32 {
+        if first_length < 0 || second_length < 0 {
+            return 0;
+        }
+        if first_length != second_length {
+            return if first_length < second_length { 1 } else { 3 };
+        }
+        let mut at = 0;
+        while at < first_length as usize {
+            let (mut left, mut right) = unsafe { (*first.add(at), *second.add(at)) };
+            if ignore_case != 0 {
+                left = upper(left);
+                right = upper(right);
+            }
+            if left != right {
+                return if left < right { 1 } else { 3 };
+            }
+            at += 1;
+        }
+        2
+    }
+
+    fn upper(unit: u16) -> u16 {
+        if unit >= 0x61 && unit <= 0x7A {
+            unit - 32
+        } else if (unit >= 0xE0 && unit <= 0xFE && unit != 0xF7) || (unit >= 0x3B1 && unit <= 0x3C9 && unit != 0x3C2) {
+            unit - 32
+        } else {
+            unit
+        }
+    }
+}

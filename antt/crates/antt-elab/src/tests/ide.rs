@@ -66,6 +66,12 @@ fn off(src: &str, ctx: &str, sub: &str) -> u32 {
         .unwrap_or_else(|| panic!("no {sub:?} in {ctx:?}"))) as u32
 }
 
+/// `file` under `dir`, with the system's separators, as a path that the front end makes from the names of modules is written.
+fn under(dir: &std::path::Path, file: &str) -> std::path::PathBuf {
+    file.split('/')
+        .fold(dir.to_path_buf(), |path, part| path.join(part))
+}
+
 fn span(src: &str, ctx: &str, sub: &str) -> Span {
     let s = off(src, ctx, sub);
     Span {
@@ -2135,7 +2141,10 @@ fn imports_resolve_across_files_in_the_editor() {
     let use_ = off(&src, "(double N.two)", "double");
     match a.definition(use_).as_slice() {
         [DefSite::OtherFile { path, .. }] => {
-            assert!(path.ends_with("Data/Nat/Double.antt"), "{path}");
+            assert!(
+                std::path::Path::new(path).ends_with("Data/Nat/Double.antt"),
+                "{path}"
+            );
         }
         other => panic!("{other:?}"),
     }
@@ -2148,7 +2157,7 @@ fn imports_resolve_across_files_in_the_editor() {
     // the alias-qualified `N.two` leads to Data/Nat.antt; the module name in the import is a module
     let two = off(&src, "N.two))", "N.two");
     assert!(
-        matches!(a.definition(two).as_slice(), [DefSite::OtherFile { path, .. }] if path.ends_with("Data/Nat.antt"))
+        matches!(a.definition(two).as_slice(), [DefSite::OtherFile { path, .. }] if std::path::Path::new(path).ends_with("Data/Nat.antt"))
     );
     let modtok = off(&src, "from basic.Data.Nat.Double", "basic.Data.Nat.Double");
     assert_eq!(
@@ -2520,7 +2529,7 @@ fn a_host_says_which_module_a_text_is_and_no_project_file_is_asked() {
     let dir = std::env::temp_dir().join(format!("antt-ide-host-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("host")).expect("a folder is made");
-    let nat = dir.join("host/Nat.antt");
+    let nat = under(&dir, "host/Nat.antt");
     let text = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n";
     std::fs::write(&nat, text).expect("a file is written");
     std::fs::write(dir.join("host/Lib.antt"), "pub mod Nat\n").expect("a file is written");
@@ -2612,7 +2621,7 @@ fn the_name_on_a_mod_line_is_a_modules_name_and_leads_to_the_childs_file() {
         })
     };
     let whole = |file: &str| DefSite::OtherFile {
-        path: dir.join(file).display().to_string(),
+        path: under(&dir, file).display().to_string(),
         span: Span::new(0, 0),
     };
     let mut lib = analyzed("src/Lib.antt", root);
@@ -2657,7 +2666,7 @@ fn the_name_on_a_mod_line_is_a_modules_name_and_leads_to_the_childs_file() {
     assert_eq!((refused.span, refused.kind.as_str()), (gone, "Scope"));
     assert!(refused.message.contains("it has no file"), "{refused:?}");
     // a writer of lines and columns is told of the children's files, and the analysis rests on none of them
-    let files = ["src/A.antt", "src/B.antt"].map(|file| dir.join(file).display().to_string());
+    let files = ["src/A.antt", "src/B.antt"].map(|file| under(&dir, file).display().to_string());
     assert_eq!(lib.other_files(), files);
     write(
         "src/A.antt",
@@ -2696,7 +2705,7 @@ fn the_name_on_a_mod_line_is_a_modules_name_and_leads_to_the_childs_file() {
             "{line}"
         );
     }
-    let files = ["src/C.antt", "src/a_b.antt"].map(|file| dir.join(file).display().to_string());
+    let files = ["src/C.antt", "src/a_b.antt"].map(|file| under(&dir, file).display().to_string());
     assert_eq!(twice.other_files(), files);
     // a line that is refused though a file lies where the child's would, here the root's own: the session's question decides, not what can be read
     let own = "mod Lib\n";
@@ -2941,7 +2950,9 @@ fn placed_in(
 ) -> DefSite {
     let text = files.iter().find(|(f, _)| *f == file).expect("a file").1;
     DefSite::OtherFile {
-        path: dir.join(format!("src/{file}.antt")).display().to_string(),
+        path: under(dir, &format!("src/{file}.antt"))
+            .display()
+            .to_string(),
         span: span(text, ctx, sub),
     }
 }
@@ -3540,7 +3551,10 @@ fn an_analysis_names_the_imported_files_that_have_changed_on_disk() {
         panic!("the one rewritten module, no other: {changed:?}");
     };
     assert_eq!(name, "basic.Data.Nat.Double", "{changed:?}");
-    assert!(path.ends_with("Data/Nat/Double.antt"), "{changed:?}");
+    assert!(
+        std::path::Path::new(path).ends_with("Data/Nat/Double.antt"),
+        "{changed:?}"
+    );
     assert_eq!(
         import.map(|s| s.start),
         Some(off(
@@ -3643,7 +3657,7 @@ fn an_analysis_of_a_file_that_no_mod_line_names_sees_the_line_come() {
     let dir = std::env::temp_dir().join(format!("antt-ide-no-mod-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).unwrap();
-    let (root, path) = (dir.join("src/Lib.antt"), dir.join("src/Extra.antt"));
+    let (root, path) = (under(&dir, "src/Lib.antt"), dir.join("src/Extra.antt"));
     let project = r#"{"name": "p"}"#;
     std::fs::write(dir.join("antt-project.json"), project).unwrap();
     std::fs::write(&root, "").unwrap();
@@ -3723,7 +3737,12 @@ fn an_analysis_sees_a_file_come_or_go_while_it_runs() {
     ];
     for ((file, module), cached) in each.into_iter().flat_map(|it| [(it, false), (it, true)]) {
         let dir = laid_out("meanwhile", "p", &files);
-        std::os::unix::fs::symlink("../Aside.antt", dir.join("src/C/Link.antt")).unwrap();
+        // (`C` names `Link`, a link to `Aside`; where Windows will not make links, the case of `Aside` is left out)
+        let linked = crate::tests::try_link("../Aside.antt", dir.join("src/C/Link.antt"));
+        if !linked && file == "Aside" {
+            std::fs::remove_dir_all(&dir).unwrap();
+            continue;
+        }
         let (path, moved) = (dir.join("src/C.antt"), dir.join(format!("src/{file}.antt")));
         let cache = cached.then(|| crate::session::Cache {
             dir: dir.join("cache"),
@@ -5605,8 +5624,13 @@ fn the_editor_shows_the_same_of_imports_loaded_from_the_cache() {
         };
         let from_source = shown(None);
         for text in expected {
+            // (the one path in the texts is written with the system's separator, which `Debug` doubles)
+            let text = &match cfg!(windows) {
+                true => text.replace("src/Data/Par.antt", r"src\\Data\\Par.antt"),
+                false => text.to_string(),
+            };
             assert!(
-                from_source.iter().any(|l| l.contains(text)),
+                from_source.iter().any(|l| l.contains(text.as_str())),
                 "{}: {text}: {from_source:#?}",
                 path.display()
             );

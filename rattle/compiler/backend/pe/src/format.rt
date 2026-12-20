@@ -1,0 +1,125 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The constants of the PE32+ format, under the names that Microsoft's "PE Format" specification gives them.
+//!
+//! Every section named below is a section of that specification (learn.microsoft.com, "PE Format").
+
+/// "MS-DOS Stub (Image Only)": the bytes that the writer puts first. The field at 0x3C holds the offset of the
+/// signature.
+pub const DOS_STUB_BYTES: u64 = 0x80;
+
+/// "Signature (Image Only)": `PE\0\0`.
+pub const SIGNATURE: [u8; 4] = [b'P', b'E', 0, 0];
+
+/// "COFF File Header (Object and Image)": its size.
+pub const COFF_HEADER_BYTES: u64 = 20;
+
+/// "Optional Header (Image Only)": the standard and Windows-specific fields of PE32+ take 112 bytes, and each
+/// of the 16 data directories 8 more.
+pub const OPTIONAL_HEADER_BYTES: u64 = 112 + 16 * 8;
+
+/// "Section Table (Section Headers)": the size of one header.
+pub const SECTION_HEADER_BYTES: u64 = 40;
+
+/// "Machine Types": `IMAGE_FILE_MACHINE_AMD64`.
+pub const MACHINE_AMD64: u16 = 0x8664;
+
+/// "Characteristics": `IMAGE_FILE_EXECUTABLE_IMAGE | IMAGE_FILE_LARGE_ADDRESS_AWARE`. No `RELOCS_STRIPPED`, since
+/// the image has a `.reloc` section, and no `DLL`.
+pub const FILE_CHARACTERISTICS: u16 = 0x0002 | 0x0020;
+
+/// "Optional Header Standard Fields (Image Only)": `Magic` of a PE32+ image.
+pub const MAGIC_PE32_PLUS: u16 = 0x20b;
+
+/// "Optional Header Windows-Specific Fields (Image Only)": `ImageBase`, which has to be a multiple of 64 KiB.
+pub const IMAGE_BASE: u64 = 0x1_4000_0000;
+
+/// The same section: `SectionAlignment`, a page.
+pub const SECTION_ALIGNMENT: u64 = 4096;
+
+/// The same section: `FileAlignment`, a power of two from 512 to 64 KiB.
+pub const FILE_ALIGNMENT: u64 = 512;
+
+/// The same section: operating system and subsystem version 6.0 (Windows Vista), the oldest that has ASLR.
+pub const MAJOR_VERSION: u16 = 6;
+
+/// "Windows Subsystem": `IMAGE_SUBSYSTEM_WINDOWS_CUI`, a console program.
+pub const SUBSYSTEM_CONSOLE: u16 = 3;
+
+/// "DLL Characteristics": `HIGH_ENTROPY_VA | DYNAMIC_BASE | NX_COMPAT`.
+pub const DLL_CHARACTERISTICS: u16 = 0x0020 | 0x0040 | 0x0100;
+
+/// The stack and the heap: one MiB reserved, one page committed, which is what linkers choose by default.
+pub const STACK_RESERVE: u64 = 0x10_0000;
+pub const STACK_COMMIT: u64 = 0x1000;
+pub const HEAP_RESERVE: u64 = 0x10_0000;
+pub const HEAP_COMMIT: u64 = 0x1000;
+
+/// "Optional Header Data Directories (Image Only)": the table has 16 entries.
+pub const DIRECTORY_COUNT: u32 = 16;
+
+/// The indices of the directories that this writer fills: the import table, the base relocation table, the debug
+/// directory and the IAT.
+pub const DIRECTORY_IMPORT: usize = 1;
+pub const DIRECTORY_RELOCATION: usize = 5;
+pub const DIRECTORY_DEBUG: usize = 6;
+pub const DIRECTORY_IAT: usize = 12;
+
+/// "Section Flags": `CNT_CODE`, `CNT_INITIALIZED_DATA`, `MEM_DISCARDABLE`, `MEM_EXECUTE`, `MEM_READ`, `MEM_WRITE`.
+pub const SCN_CODE: u32 = 0x0000_0020;
+pub const SCN_DATA: u32 = 0x0000_0040;
+pub const SCN_DISCARDABLE: u32 = 0x0200_0000;
+pub const SCN_EXECUTE: u32 = 0x2000_0000;
+pub const SCN_READ: u32 = 0x4000_0000;
+pub const SCN_WRITE: u32 = 0x8000_0000;
+
+/// "The .idata Section": the size of an entry of the import directory table, and of the lookup and address tables.
+pub const IMPORT_DIRECTORY_BYTES: u64 = 20;
+pub const THUNK_BYTES: u64 = 8;
+
+/// "Base Relocation Types": `IMAGE_REL_BASED_DIR64`, and `IMAGE_REL_BASED_ABSOLUTE`, which pads a block.
+pub const REL_BASED_DIR64: u16 = 10;
+pub const REL_BASED_ABSOLUTE: u16 = 0;
+
+/// "Debug Directory (Image Only)": the size of one entry, which has eight fields.
+pub const DEBUG_ENTRY_BYTES: u64 = 28;
+
+/// "Debug Type": `IMAGE_DEBUG_TYPE_REPRO`, "PE determinism or reproducibility". Its data is "a calculated hash value
+/// preceded by a four-byte value that represents the hash value length".
+pub const DEBUG_TYPE_REPRO: u32 = 16;
+
+/// The length of the hash, which is the build id. Four 64-bit words, so that the id is as wide as a SHA-256.
+pub const BUILD_ID_BYTES: u64 = 32;
+
+/// The entry's data: the four-byte length, and the hash.
+pub const DEBUG_DATA_BYTES: u64 = 4 + BUILD_ID_BYTES;
+
+/// The debug directory with its one entry and its data. They end `.rdata` (`pe::write`) or follow the relocation table
+/// (`mapped::tables`).
+pub const DEBUG_BYTES: u64 = DEBUG_ENTRY_BYTES + DEBUG_DATA_BYTES;
+
+pub fn put_u16s(out: &mut Vec<u8>, values: &[u16]) {
+    for value in values {
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+}
+
+pub fn put_u32s(out: &mut Vec<u8>, values: &[u32]) {
+    for value in values {
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+}
+
+pub fn put_u64s(out: &mut Vec<u8>, values: &[u64]) {
+    for value in values {
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+}
+
+/// The least multiple of `alignment` that is at least `value`.
+pub fn align_up(value: u64, alignment: u64) -> u64
+
+{
+    (value + alignment - 1) / alignment * alignment
+}

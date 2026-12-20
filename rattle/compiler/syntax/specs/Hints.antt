@@ -12,7 +12,7 @@ from Rattle.syntax.types use
     Bang, End, Identifier, OpenExpression, OpenPath, Quoted, SlashStar, Unknown
 from RattleLemmas.Tests use if◌then◌else◌
 from RattleLemmas.Text use codes
-from std.Bool use Bool, false, ◌&&◌
+from std.Bool use Bool, false, true, ◌&&◌
 from std.Option use Option, none as None, some as Some
 
 -- As in `#[rattlefmt::skip]`.
@@ -68,25 +68,27 @@ after_bracket (suc limit) input =
     let later = after_bracket limit (after_token input) in
     if at_stray input then None else if next "]" input then Some (after_token input) else later
 
-unfoldable pub after_hint : (is_closure : Bool) → Input → Option Input
-after_hint is_closure input =
+unfoldable pub after_hint : (is_closure inner_only : Bool) → Input → Option Input
+after_hint is_closure inner_only input =
     let bracket = after_optional Bang (after_token input) in
     let name = after_optional OpenPath (after_token bracket) in
     let rest = after_bracket MAX_FILE_BYTES name in
-    if next "#" input && next "[" bracket && at_hint_name is_closure name then rest else None
+    let allowed = if inner_only then second_is Bang input else true in
+    if next "#" input && allowed && next "[" bracket && at_hint_name is_closure name
+      then rest else None
 
-unfoldable pub after_hints : (limit : ℕ) (is_closure : Bool) → Input → Input
-after_hints zero is_closure input = input
-after_hints (suc limit) is_closure input = elim (after_hint is_closure input) [
-  | Some rest ↦ after_hints limit is_closure rest
+unfoldable pub after_hints : (limit : ℕ) (is_closure inner_only : Bool) → Input → Input
+after_hints zero is_closure inner_only input = input
+after_hints (suc limit) is_closure inner_only input = elim (after_hint is_closure inner_only input) [
+  | Some rest ↦ after_hints limit is_closure inner_only rest
   | None ↦ input
 ]
 
-unfoldable pub hints_len : (is_closure : Bool) → Input → ℕ
-hints_len is_closure input = size input - size (after_hints MAX_FILE_BYTES is_closure input)
+unfoldable pub hints_len : (is_closure inner_only : Bool) → Input → ℕ
+hints_len is_closure inner_only input = size input - size (after_hints MAX_FILE_BYTES is_closure inner_only input)
 
 abbrev pub at_call : Test
 at_call = at Identifier and (second "!" or second "::") and non (at_word (codes "macro_rules"))
 
 unfoldable pub at_hinted_call : Test
-at_hinted_call input = at_call (after_hints MAX_FILE_BYTES false input)
+at_hinted_call input = at_call (after_hints MAX_FILE_BYTES false false input)

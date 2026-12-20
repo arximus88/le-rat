@@ -5,7 +5,7 @@
 -- reject/clauses/ALaterFunctionOfABlockCallsOnNoPartOfItsPatterns (`f-e`, `g-e`), ACallOfItselfInAPathClauseOfABlockIsOnNoPartOfThePattern (`fa`, `fb`),
 -- AFunctionOfABlockMatchesNothingAndNothingCallsIt (`g-k`, `f-k`), AFunctionOfABlockMatchesNothingBesideTwoThatAreBlameless (`f-c`, `g-c`, `k-c`), AFunctionOfABlockMatchesNothingAndIsCalled
 -- (`f-b`, `g-b`), AFunctionOfABlockOnlyHandsItsArgumentOn (`f-w`, `g-w`), ACallOfABlockGetsSmallerWhereItsOwnFunctionCannotRecurse (`a-v`, `b-v`) and the same AtATypeWithAPathConstructor
--- (`a-p`, `b-p`), ACallOfABlockGetsSmallerWhereItsCalleeDoesNotMatch (`f-m`, `g-m`), TwoCallsOfABlockCannotBeServedTogether (`f-x`, `g-x`), AFunctionOfABlockRecursesOnAnUnrelatedType
+-- (`a-p`, `b-p`), ACallOfABlockGetsSmallerWhereItsCalleeDoesNotMatch (`f-m`, `g-m`), TwoCallsOfABlockCannotBeServedTogether (`f-x`, `g-x`), ACallOfABlockToAFunctionOnAnotherTypeDoesNotGetSmaller
 -- (`f-u`, `g-u`, `k-u`).
 data ℕ : Type 0 where
   zero : ℕ
@@ -13,6 +13,10 @@ data ℕ : Type 0 where
 
 data Bool : Type 0 where
   true false : Bool
+
+data List : Type 0 where
+  nil  : List
+  cons : ℕ → List → List
 
 data ⊥ : Type 0 where
 
@@ -53,7 +57,7 @@ g-k zero    = zero
 g-k (suc n) = g-k n
 
 abbrev f-k : ℕ → ⊥ → ℕ
-f-k n y = elim y [ ]
+f-k n y = g-k (elim y [ ])
 
 abbrev mutual
   f-c : ℕ → ℕ
@@ -64,7 +68,7 @@ abbrev mutual
   g-c (suc n) = f-c n
 
 abbrev k-c : ℕ → ℕ
-k-c n = n
+k-c n = f-c n
 
 abbrev f-b : ℕ → ℕ
 f-b x = x
@@ -142,6 +146,6 @@ abbrev mutual
   g-u zero    = zero
   g-u (suc n) = f-u n
 
-abbrev k-u : Bool → ℕ
-k-u true  = zero
-k-u false = zero
+abbrev k-u : List → ℕ
+k-u nil        = zero
+k-u (cons n l) = f-u n

@@ -1,0 +1,236 @@
+p	C:\a\b
+p	C:/a/b
+p	c:\a
+p	C:a
+p	C:
+p	c:
+p	C:.
+p	C:.\a
+p	C:\
+p	C:/
+p	C:\a\
+p	C:\a\\b
+p	C:\a\.\b\..\c
+p	C:\a b\c.txt
+p	C:\Program Files\x\y.tar.gz
+p	C:\a\b.
+p	C:\.hidden
+p	C:\a\..
+p	1:\a
+p	:\a
+p	CC:\a
+p	\\server\share\x
+p	//server/share/x
+p	\\server\share
+p	\\server\share\
+p	\\server\share\a\b.txt
+p	\\server
+p	\\server\
+p	\\\\server\share
+p	\\?\C:\a\b
+p	\\?\c:\a
+p	\\?\C:
+p	\\?\C:\
+p	\\?\C:x
+p	\\?\C:x\y
+p	\\?\c:x
+p	\\?\C:\a\.\b\..\c
+p	\\?\C:\a/b
+p	\\?\C:/a
+p	\\?\UNC\srv\sh\f
+p	\\?\UNC\srv\sh
+p	\\?\UNC\srv
+p	\\?\UNC\
+p	\\?\pipe\x
+p	\\?\
+p	\\?\a\
+p	//?/C:/a
+p	\\.\NUL
+p	\\.\COM42
+p	\\.\foo\bar
+p	//./NUL
+p	\\.\C:\a
+p	\\.\
+p	\a
+p	/a
+p	\
+p	/
+p	a
+p	a\b
+p	a/b
+p	a\b/c
+p	./a
+p	.\a
+p	.
+p	..
+p	..\a
+p	a\..
+p	a/./b
+p	a//b
+p	a\
+p	a/
+p	.hidden
+p	a.b
+p	a.b.c
+p	a.
+p	..a
+p	...
+p	a\.b
+p	x\y.rs
+p	x\y.tar.gz
+p	x\y\
+p	\\server\share\x\
+p	C:\a\\
+p	\a\b
+p	\\?\C:\a\
+p	\\?\UNC\srv\sh\f\
+j	C:\a	b
+j	C:\a\\	b
+j	C:\a/	b
+j	C:/a	b/c
+j	C:\a	D:\x
+j	C:\a	D:x
+j	C:\a\b	\x
+j	C:\a\b	/x
+j	C:	x
+j	C:	\x
+j	C:\\	x
+j	C:	D:x
+j	C:a	b
+j	\\s\h\a	\b
+j	\\s\h\a	b
+j	a	\\s\h\b
+j	<empty>	a
+j	a	<empty>
+j	<empty>	<empty>
+j	a	b
+j	a/	b
+j	\\?\C:\a	.\b\.\c
+j	\\?\C:\a	\b
+j	\\?\C:\a	D:\b
+j	\\?\C:\a	<empty>
+j	\\?\C:\a	b/c
+j	\\?\C:\a	..\..\..\b
+j	\\?\C:	x
+j	\\?\C:\\	x
+j	\\?\UNC\srv\sh	x
+j	\\?\UNC\srv\sh\a	..\..\b
+j	\\?\pipe\x	y
+j	\\.\NUL	x
+j	\\.\COM1	..\x
+j	\a	\b
+j	\a	C:\b
+j	a	C:b
+j	C:\a	\\srv\sh
+j	C:\a	\\srv\sh\x
+j	x	.
+j	x\y	..
+j	C:\a	\\?\D:\x
+j	C:\a	//?/D:/x
+j	a	b\c
+j	C:/	x
+r	C:/a/b	C:\a\b
+r	c:\a	C:\a
+r	a//b	a\b
+r	a/./b	a/b
+r	//server/share/x	\\server\share\x
+r	C:\a	C:\b
+r	C:\a	C:a
+r	C:\a	D:\a
+r	C:\a	c:\A
+r	\a	C:\a
+r	C:\a\b	C:\a
+r	C:\a	C:\a\b
+r	C:\a\b	C:
+r	C:\a\b	C:\
+r	C:\a\b	C:a
+r	C:\a\b	a
+r	C:\a\b	b
+r	C:\a\b	a\b
+r	C:\a\b	\a\b
+r	\\srv\sh\x	//srv/sh
+r	\\srv\sh\x	\\srv\sh
+r	\\srv\sh\x	\\srv\other\x
+r	\\srv\sh\x	x
+r	\\?\C:\a	\\?\c:\a
+r	\\?\C:\a	C:\a
+r	\\?\C:\a/b	\\?\C:\a\b
+r	\\?\C:\a\.\b	\\?\C:\a\b
+r	\\?\C:\a	\\?\C:
+r	\\?\UNC\s\h\x	\\?\UNC\s\h
+r	\\?\UNC\s\h	\\s\h
+r	\\.\NUL	//./NUL
+r	\\.\NUL	\\.\nul
+r	A	a
+r	a.b	a
+r	a	<empty>
+r	<empty>	<empty>
+r	<empty>	a
+r	a	a/
+r	a\	a
+r	.	<empty>
+r	./a	a
+r	a/..	a
+r	a\b\c	b\c
+r	a\b\c	c
+r	a\b\c	a\b
+r	ab	a
+r	ab\c	b/c
+r	C:\a	C:\
+r	C:	C:\\
+r	\\?\C:\a	\\?\C:\a\b
+r	C:\a\b	D:\a\b
+e	C:\a\b.txt	c.rs
+e	C:\a\b.txt	<empty>
+e	C:\a\b	o
+e	C:\a\b.txt	o
+e	C:\a\b.tar.gz	zip
+e	C:\a\b.txt	<empty>
+e	C:\a\.hidden	x
+e	C:\	x
+e	C:	x
+e	\\srv\sh	x
+e	\\srv\sh\f	g
+e	\\?\C:\a\b.txt	rs
+e	a\b	..
+e	<empty>	x
+e	.	x
+e	..	x
+e	a\b\\	c
+a	C:\a\b
+a	C:/a/b
+a	c:\a\.\b\..\c
+a	C:\a\..\..\..
+a	C:\\a\\b
+a	C:\
+a	C:\a\b\\
+a	C:\a/b\c
+a	\\server\share\x
+a	\\server\share\a\..\b
+a	\\server\share
+a	//server/share/x/
+a	\\?\C:\a\.\b\..\c
+a	\\?\C:\a/b
+a	\\?\UNC\s\h\x\..
+a	\\.\COM42
+a	\\.\foo\..\bar
+a	C:\Program Files\x
+a	a
+a	x\..\a
+a	.\a\.
+a	\x
+a	\x\..\..
+a	C:x
+a	c:x
+a	C:
+a	c:
+a	Z:x
+a	Z:
+a	..\..
+a	..
+a	C:..\x
+a	C:x\y\
+a	a/b/
+a	.
+a	\\?\x
+a	\a b\c

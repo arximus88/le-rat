@@ -93,6 +93,7 @@ fn shape(lang: LangItem) -> (Kind, Option<(u8, u8)>) {
         | LangItem::MaybeNan
         | LangItem::NonNull
         | LangItem::ExternFn
+        | LangItem::Win64Fn
         | LangItem::BoxDyn
         | LangItem::PinBoxDyn
         | LangItem::Local

@@ -15,7 +15,8 @@ use crate::writer::Writer;
 use base::checked::to_u32;
 use base::{ItemId, Span};
 use types::{
-    FullName, Head, Implementation, Inline, Item, ItemKind, Owner, Signature, Ty, Visibility,
+    FullName, Head, Implementation, Inline, Item, ItemKind, LangItem, Owner, Signature, Ty,
+    Visibility,
 };
 use walk::Preorder;
 
@@ -26,6 +27,8 @@ pub(crate) struct PointedCall {
     shape: Ty,
     lifetime_count: usize,
     is_upcast: bool,
+    /// Whether the call follows Microsoft's x64 convention.
+    is_win64: bool,
 }
 
 /// Gives the function and its number of lifetimes. It has its caller's generics, and then a lifetime
@@ -41,7 +44,8 @@ pub(crate) fn declare(
 {
     let (pointer, mut end) = shape_of(cx, span, ty);
     let shape = function_shape(cx, pointer, &mut end);
-    add_call(cx, span, shape, end, false, calls)
+    let is_win64 = cx.lang_of(ty) == Some(LangItem::Win64Fn);
+    add_call(cx, span, shape, end, false, is_win64, calls)
 }
 
 /// The same for an upcast between two pointers. It has a lifetime for each one in the first.
@@ -59,9 +63,9 @@ pub(crate) fn declare_upcast(
     let wanted = shape_of(cx, span, to).0;
     let Some(shape) = upcast_shape(&mut cx.memory.writer, pointer, wanted) else {
         cx.wrong_shape();
-        return add_call(cx, span, pointer, end, true, calls);
+        return add_call(cx, span, pointer, end, true, false, calls);
     };
-    add_call(cx, span, shape, end, true, calls)
+    add_call(cx, span, shape, end, true, false, calls)
 }
 
 /// With the number of lifetimes, which includes the caller's.
@@ -82,6 +86,7 @@ fn add_call(
     shape: Ty,
     end: u32,
     is_upcast: bool,
+    is_win64: bool,
     calls: &mut Vec<PointedCall>,
 ) -> (ItemId, usize) {
     let (id, lifetime_count) = (path(cx, calls.len()).id(), end as usize);
@@ -90,6 +95,7 @@ fn add_call(
         shape,
         lifetime_count,
         is_upcast,
+        is_win64,
     });
     (id, lifetime_count)
 }
@@ -203,7 +209,7 @@ fn item_of(cx: &mut Context<'_>, index: usize, call: PointedCall) -> Option<Item
         let generics = writer.generics(parent, call.lifetime_count, Vec::new());
         (generics, Implementation::Pointed)
     };
-    let signature = Signature::new(
+    let mut signature = Signature::new(
         Owner::Module,
         None,
         writer.copy_shape(call.shape),
@@ -211,6 +217,9 @@ fn item_of(cx: &mut Context<'_>, index: usize, call: PointedCall) -> Option<Item
         false,
         Inline::Unmarked,
     );
+    if call.is_win64 {
+        signature.make_win64();
+    }
     let table = writer.finish();
     Item::try_new(
         own_path,

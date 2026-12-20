@@ -10,4 +10,6 @@ staged=$(git diff --cached --name-only --diff-filter=AM)
 if grep -E '(^|/)__pycache__/|\.pyc$' <<<"$staged"; then echo "pre-commit: Python cache files are staged" >&2; fail=1; fi
 # windows-reserved-path
 if [ -f "$top/.github/scripts/windows_paths.py" ]; then python3 -B "$top/.github/scripts/windows_paths.py" >/dev/null || { echo "pre-commit: a path cannot be checked out on Windows" >&2; fail=1; }; fi
+# key-in-repo: no key, token or key file in what is staged
+if [ -f "$top/.github/scripts/no_secrets.py" ]; then python3 -B "$top/.github/scripts/no_secrets.py" --staged || fail=1; fi
 exit $fail

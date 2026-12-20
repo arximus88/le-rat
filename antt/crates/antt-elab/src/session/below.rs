@@ -279,6 +279,37 @@ impl Below {
     }
 }
 
+/// Opens the folder at `path` to hold it, so that [`Lower::folders_have_stayed`] can tell it from another that is put at its path. `None`: it cannot be held.
+///
+/// On Unix that is `File::open`: it opens a folder, and a folder that is renamed or removed while it is open keeps its inode, which no new file can take.
+///
+/// On Windows `File::open` cannot open a folder, so it is opened as `CreateFile` is told to open one (`FILE_FLAG_BACKUP_SEMANTICS`), asking for no more than its attributes
+/// (`FILE_READ_ATTRIBUTES`), and with all three sharing rights (`FILE_SHARE_READ | WRITE | DELETE`). Either keeps the step that writes the folder from being held up. A handle that asks for
+/// nothing but attributes is not checked against the sharing rights of others (measured: with it, a rename of the held folder goes through whether `FILE_SHARE_DELETE` is there or not). The
+/// sharing rights say yes to what a handle that asks for more would meet (measured: with `GENERIC_READ` and no `FILE_SHARE_DELETE`, [`put_the_parts`] fails with a sharing violation, and a check would
+/// be able to stop a build). With both, the rename, the removal of the files and of the folder, and a new folder put at the name all go through while the old one is held, and the handle follows
+/// the folder to its new name. A folder whose file id is not stable ([`antt_process_sys::file_id`]: FAT, exFAT, a network share) is not held: it is as one that could not be opened.
+/// A link at the path is followed, as a read through the path follows it (`FILE_FLAG_OPEN_REPARSE_POINT` is not set): what is held is the folder that the link leads to.
+#[cfg(unix)]
+fn hold_open(path: &std::path::Path) -> Option<std::fs::File> {
+    std::fs::File::open(path).ok()
+}
+
+#[cfg(windows)]
+fn hold_open(path: &std::path::Path) -> Option<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const FILE_READ_ATTRIBUTES: u32 = 0x80;
+    const FILE_SHARE_ALL: u32 = 0x1 | 0x2 | 0x4;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    let mut open = std::fs::OpenOptions::new();
+    open.access_mode(FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_ALL)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    open.open(path)
+        .ok()
+        .filter(|it| antt_process_sys::file_id(it).is_some())
+}
+
 /// The directories below, with an index by library, so that a look for a module does not ask each of them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Lower {
@@ -329,7 +360,7 @@ impl Lower {
         // (the system may let a process open only a few files, and the check needs some to read with)
         let mut room = 0..128;
         let folder = |b: &Below| {
-            let open = || (room.next()).and_then(|_| std::fs::File::open(b.dir.join(CARRIED)).ok());
+            let open = || (room.next()).and_then(|_| hold_open(&b.dir.join(CARRIED)));
             (b.archive.is_none() && b.is_a_steps()).then(open)
         };
         let folders = below.iter().map(folder).collect();
@@ -364,7 +395,7 @@ impl Lower {
         plain.map(|(b, _)| b.dir.clone()).collect()
     }
 
-    /// Whether each of `folders` is still the one at its path. A step replaces its folder by a rename ([`put_the_parts`]), and a new folder cannot take the inode of one that is held open, so
+    /// Whether each of `folders` is still the one at its path. A step replaces its folder by a rename ([`put_the_parts`]), and a new folder cannot take the inode (on Windows, the file id) of one that is held open, so
     /// one that was replaced and made again is seen. `unheld`: the answer for one that could not be held open.
     pub(crate) fn folders_have_stayed(&self, unheld: bool) -> bool {
         #[cfg(unix)]
@@ -374,9 +405,14 @@ impl Lower {
             let now = || std::fs::metadata(b.dir.join(CARRIED)).ok().map(number);
             (open.metadata()).is_ok_and(|it| Some(number(it)) == now())
         };
-        // (`File::open` opens no folder on Windows, so none is held open there)
+        // (both handles are open when the ids are asked for, and a file that has a handle open keeps its id: so equal ids are one folder.
+        // The folder that is held may be renamed and removed meanwhile ([`hold_open`]).)
         #[cfg(windows)]
-        let stayed = |_: &Below, _: &std::fs::File| false;
+        let stayed = |b: &Below, open: &std::fs::File| {
+            let id = |it: &std::fs::File| antt_process_sys::file_id(it);
+            let now = hold_open(&b.dir.join(CARRIED)).and_then(|it| id(&it));
+            id(open).is_some_and(|held| Some(held) == now)
+        };
         (self.all.iter().zip(&*self.folders)).all(|(b, folder)| {
             (folder.iter()).all(|it| it.as_ref().map_or(unheld, |open| stayed(b, open)))
         })
@@ -1230,6 +1266,120 @@ mod tests {
             assert_eq!(names(&dir), [super::CARRIED]);
             assert_eq!(names(&dir.join(super::CARRIED)), [left]);
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A folder of parts that is put in place of the one that a check holds is seen, however it is put there: by a step ([`put_the_parts`], which must go through while the
+    /// folder is held, on Windows too), or by a rename of the old folder away and a new one made under the same name. One that could not be held is counted as the caller says.
+    #[test]
+    fn a_folder_of_parts_that_was_replaced_and_made_again_is_noticed() {
+        let dir = std::env::temp_dir().join(format!("antt-held-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let make = |dir: &std::path::Path, file: &str| {
+            let folder = dir.join(super::CARRIED);
+            std::fs::create_dir_all(&folder).expect("a folder");
+            std::fs::write(folder.join(file), "").expect("written");
+        };
+        let below = |dir: &std::path::Path| super::Below {
+            dir: dir.to_path_buf(),
+            modules: Default::default(),
+            under: vec![String::new()],
+            archive: None,
+        };
+        let held = |dir: &std::path::Path| super::Lower::of(&[below(dir)]);
+        // (a folder that was held: the answer for one that could not be does not count)
+        let stayed = |lower: &super::Lower| {
+            let (yes, no) = (
+                lower.folders_have_stayed(true),
+                lower.folders_have_stayed(false),
+            );
+            assert_eq!(yes, no, "the folder was held");
+            yes
+        };
+        // put by a step, while it is held
+        let one = dir.join("one");
+        make(&one, "a");
+        let lower = held(&one);
+        assert_eq!(lower.steps().count(), 1);
+        assert!(stayed(&lower));
+        std::fs::write(one.join(super::CARRIED).join("b"), "").expect("a file in it is no change");
+        assert!(stayed(&lower));
+        super::put_the_parts(&one, |own| {
+            make(own, "c");
+            Ok(())
+        })
+        .expect("a step puts its folder in place of one that a check holds");
+        assert!(!stayed(&lower));
+        // renamed away and made again under the same name, as a step that ends and one that begins would
+        let two = dir.join("two");
+        make(&two, "a");
+        let lower = held(&two);
+        std::fs::rename(two.join(super::CARRIED), two.join("away")).expect("renamed while held");
+        assert!(!stayed(&lower), "the folder is gone from its path");
+        make(&two, "a");
+        assert!(
+            !stayed(&lower),
+            "another folder, of the same name and of the same files"
+        );
+        std::fs::remove_dir_all(two.join("away")).expect("removed while held");
+        assert!(!stayed(&lower));
+        // one that could not be held (a check holds 128 folders, and no more), which the caller says how to count
+        let many: Vec<_> = (0..129).map(|n| dir.join(format!("many{n}"))).collect();
+        many.iter().for_each(|it| make(it, "a"));
+        let lower = super::Lower::of(&many.iter().map(|it| below(it)).collect::<Vec<_>>());
+        assert_eq!(lower.steps().count(), 129);
+        assert!(lower.folders_have_stayed(true) && !lower.folders_have_stayed(false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A folder of parts that is a link is held as the folder that it leads to, on Unix and on Windows alike: the check reads through the path, and so does the id. A link that is put to
+    /// lead elsewhere is another folder. (Where a link cannot be made, as on Windows without the right to make one, there is nothing to try.)
+    #[test]
+    fn a_folder_of_parts_that_is_a_link_is_held_as_what_it_leads_to() {
+        let dir = std::env::temp_dir().join(format!("antt-held-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (one, two) = (dir.join("one"), dir.join("two"));
+        for it in [&one, &two] {
+            std::fs::create_dir_all(it).expect("a folder");
+        }
+        #[cfg(unix)]
+        let link = |to: &std::path::Path, at: &std::path::Path| std::os::unix::fs::symlink(to, at);
+        #[cfg(windows)]
+        let link =
+            |to: &std::path::Path, at: &std::path::Path| std::os::windows::fs::symlink_dir(to, at);
+        let at = dir.join("step");
+        std::fs::create_dir_all(&at).expect("a folder");
+        let folder = at.join(super::CARRIED);
+        if link(&one, &folder).is_err() {
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let below = super::Below {
+            dir: at.clone(),
+            modules: Default::default(),
+            under: vec![String::new()],
+            archive: None,
+        };
+        let lower = super::Lower::of(&[below]);
+        assert_eq!(lower.steps().count(), 1);
+        assert!(lower.folders_have_stayed(true) && lower.folders_have_stayed(false));
+        // the folder that it leads to is the one that is held: put another in its place, behind the same link
+        std::fs::rename(&one, dir.join("one-away")).expect("the target is renamed while held");
+        std::fs::create_dir_all(&one).expect("another folder of the same name");
+        assert!(!lower.folders_have_stayed(true) && !lower.folders_have_stayed(false));
+        // and a link that is put to lead elsewhere is another folder
+        let lower = super::Lower::of(&[super::Below {
+            dir: at.clone(),
+            modules: Default::default(),
+            under: vec![String::new()],
+            archive: None,
+        }]);
+        assert!(lower.folders_have_stayed(true) && lower.folders_have_stayed(false));
+        std::fs::remove_dir(&folder)
+            .or_else(|_| std::fs::remove_file(&folder))
+            .expect("the link is removed");
+        link(&two, &folder).expect("a link again");
+        assert!(!lower.folders_have_stayed(true) && !lower.folders_have_stayed(false));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

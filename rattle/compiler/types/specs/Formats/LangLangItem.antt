@@ -62,4 +62,5 @@ format = one_of [ return LangItem.Copy, return LangItem.Clone, return LangItem.D
     return LangItem.LooseComparable, return LangItem.FmtWrite, return LangItem.FnPtr,
     return LangItem.DebugForFnPtr, return LangItem.PointerForFnPtr,
     return LangItem.PartialEqForFnPtr, return LangItem.EqForFnPtr,
-    return LangItem.PartialOrdForFnPtr, return LangItem.OrdForFnPtr, return LangItem.HashForFnPtr ]
+    return LangItem.PartialOrdForFnPtr, return LangItem.OrdForFnPtr, return LangItem.HashForFnPtr,
+    return LangItem.Win64Fn ]

@@ -1,0 +1,587 @@
+// Modified by Anthropic, 2026-12-14
+// Modified by the Open Rattle contributors, 2026.
+
+//! The Windows twin of `components.rt`: a path is cut into a prefix (`C:`, `\\server\share`, `\\?\C:`, `\\.\NUL`),
+//! a root, and names, with both `\` and `/` as separators (only `\` inside a verbatim path).
+//!
+//! The rules are those of Rust's `std::path` for Windows (Rust 1.94.1, `library/std/src/path.rs`, `Components`,
+//! and `library/std/src/sys/path/windows_prefix.rs`, `parse_prefix`): this is a port of that code to this
+//! library's slices. The words of Microsoft's page "Naming Files, Paths, and Namespaces"
+//! (`win32/fileio/naming-a-file`) are the reference for what each prefix means; `tests/unproved/std_windows_paths` checks each row of
+//! it. No clause of a contract is kept: the contracts of `components.rt` are about Linux's paths, and nothing is
+//! claimed about this file.
+
+use crate::ffi::RefOsStr;
+use crate::fmt::{self, Debug, Formatter};
+use crate::path::RefPath;
+use crate::vec::Vec;
+use core::cmp::Ordering;
+use core::hash::{Hash, Hasher};
+
+/// The kind of prefix at the start of a path. `Verbatim`, `VerbatimUNC` and `VerbatimDisk` begin with `\\?\`.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Prefix<'a> {
+    /// `\\?\prefix`
+    Verbatim(RefOsStr<'a>),
+    /// `\\?\UNC\server\share`
+    VerbatimUNC(RefOsStr<'a>, RefOsStr<'a>),
+    /// `\\?\C:`, with the letter in capitals
+    VerbatimDisk(u8),
+    /// `\\.\COM42`
+    DeviceNS(RefOsStr<'a>),
+    /// `\\server\share`
+    UNC(RefOsStr<'a>, RefOsStr<'a>),
+    /// `C:`, with the letter in capitals
+    Disk(u8),
+}
+
+impl<'a> Prefix<'a> {
+    /// How many bytes of the path the prefix takes.
+    pub(crate) fn len(&self) -> usize {
+        match *self {
+            Prefix::Verbatim(x) => 4 + x.as_bytes().len(),
+            Prefix::VerbatimUNC(x, y) => 8 + x.as_bytes().len() + if y.as_bytes().len() > 0 { 1 + y.as_bytes().len() } else { 0 },
+            Prefix::VerbatimDisk(_) => 6,
+            Prefix::UNC(x, y) => 2 + x.as_bytes().len() + if y.as_bytes().len() > 0 { 1 + y.as_bytes().len() } else { 0 },
+            Prefix::DeviceNS(x) => 4 + x.as_bytes().len(),
+            Prefix::Disk(_) => 2,
+        }
+    }
+
+    #[inline]
+    pub fn is_verbatim(&self) -> bool {
+        matches!(*self, Prefix::Verbatim(_) | Prefix::VerbatimUNC(..) | Prefix::VerbatimDisk(_))
+    }
+
+    #[inline]
+    fn is_drive(&self) -> bool {
+        matches!(*self, Prefix::Disk(_))
+    }
+
+    /// `\\server\share` is the same as `\\server\share\`; `C:` is not the same as `C:\`.
+    #[inline]
+    fn has_implicit_root(&self) -> bool {
+        !self.is_drive()
+    }
+}
+
+impl Debug for Prefix<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match *self {
+            Prefix::Verbatim(x) => f.debug_tuple("Verbatim").field(&x).finish(),
+            Prefix::VerbatimUNC(x, y) => f.debug_tuple("VerbatimUNC").field(&x).field(&y).finish(),
+            Prefix::VerbatimDisk(d) => f.debug_tuple("VerbatimDisk").field(&d).finish(),
+            Prefix::DeviceNS(x) => f.debug_tuple("DeviceNS").field(&x).finish(),
+            Prefix::UNC(x, y) => f.debug_tuple("UNC").field(&x).field(&y).finish(),
+            Prefix::Disk(d) => f.debug_tuple("Disk").field(&d).finish(),
+        }
+    }
+}
+
+#[inline]
+pub(crate) fn is_sep(byte: u8) -> bool {
+    byte == b'/' || byte == b'\\'
+}
+
+#[inline]
+fn is_verbatim_sep(byte: u8) -> bool {
+    byte == b'\\'
+}
+
+/// The byte as the prefix parser sees it: `/` is read as `\`.
+#[inline]
+fn normal(byte: u8) -> u8 {
+    if byte == b'/' { b'\\' } else { byte }
+}
+
+/// Whether the bytes at `at` are the ASCII text `text`, with `/` read as `\`.
+fn matches_at(path: &[u8], at: usize, text: &[u8]) -> bool {
+    if path.len() < at + text.len() {
+        return false;
+    }
+    let mut index = 0;
+    while index < text.len() {
+        if normal(path[at + index]) != text[index] {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+/// The first component, and what follows its separator. Only `\` separates in a verbatim path.
+fn next_component(path: &[u8], verbatim: bool) -> (&[u8], &[u8]) {
+    let mut index = 0;
+    while index < path.len() {
+        let separator = if verbatim { is_verbatim_sep(path[index]) } else { is_sep(path[index]) };
+        if separator {
+            return (path.split_at(index).0, path.split_at(index + 1).1);
+        }
+        index += 1;
+    }
+    (path, path.split_at(path.len()).1)
+}
+
+/// `C:` at the start (an ASCII letter and a colon), as a capital.
+fn parse_drive(path: &[u8]) -> Option<u8> {
+    if path.len() >= 2 && path[1] == b':' && path[0].is_ascii_alphabetic() {
+        Some(path[0].to_ascii_uppercase())
+    } else {
+        None
+    }
+}
+
+/// `C:` that is the whole component (what follows is a separator or nothing).
+fn parse_drive_exact(path: &[u8]) -> Option<u8> {
+    if path.len() <= 2 || is_sep(path[2]) { parse_drive(path) } else { None }
+}
+
+/// The prefix of a path, if it has one. The kinds, and what Windows does with each, are on Microsoft's page "Naming
+/// Files, Paths, and Namespaces": `\\?\` switches off the cleaning of the name (and only `\` separates), `\\.\` is the
+/// device name space, `\\server\share` a network name, `C:` a drive.
+pub(crate) fn parse_prefix<'a>(path: &'a [u8]) -> Option<Prefix<'a>> {
+    if path.len() >= 2 && normal(path[0]) == b'\\' && normal(path[1]) == b'\\' {
+        // `\\?\`, with a real `\` for each of its separators.
+        if matches_at(path, 2, b"?\\") && path[2] != b'/' && path[3] != b'/' && path[1] != b'/' && path[0] != b'/' {
+            let rest = path.split_at(4).1;
+            if matches_at(rest, 0, b"UNC\\") {
+                let (server, after) = next_component(rest.split_at(4).1, true);
+                let (share, _) = next_component(after, true);
+                return Some(Prefix::VerbatimUNC(RefOsStr::from_bytes(server), RefOsStr::from_bytes(share)));
+            }
+            if let Some(drive) = parse_drive_exact(rest) {
+                return Some(Prefix::VerbatimDisk(drive));
+            }
+            let (name, _) = next_component(rest, true);
+            return Some(Prefix::Verbatim(RefOsStr::from_bytes(name)));
+        }
+        // `\\.\COM42`
+        if matches_at(path, 2, b".\\") {
+            let (name, _) = next_component(path.split_at(4).1, false);
+            return Some(Prefix::DeviceNS(RefOsStr::from_bytes(name)));
+        }
+        // `\\server\share`
+        let (server, after) = next_component(path.split_at(2).1, false);
+        let (share, _) = next_component(after, false);
+        if !server.is_empty() && !share.is_empty() {
+            return Some(Prefix::UNC(RefOsStr::from_bytes(server), RefOsStr::from_bytes(share)));
+        }
+        return None;
+    }
+    match parse_drive(path) {
+        Some(drive) => Some(Prefix::Disk(drive)),
+        None => None,
+    }
+}
+
+/// Whether the first byte after the prefix is a separator.
+fn has_physical_root(path: &[u8], prefix: Option<Prefix<'_>>) -> bool {
+    let rest = match prefix {
+        Some(prefix) => path.split_at(prefix.len()).1,
+        None => path,
+    };
+    !rest.is_empty() && is_sep(rest[0])
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Component<'a> {
+    /// `C:`, `\\server\share`, `\\?\C:`; only a path that begins with one has it.
+    Prefix(PrefixComponent<'a>),
+    RootDir,
+    /// A `.` at the very start. Any other is skipped (but kept in a verbatim path).
+    CurDir,
+    ParentDir,
+    Normal(RefOsStr<'a>),
+}
+
+impl<'a> Component<'a> {
+    pub fn as_os_str(self) -> RefOsStr<'a> {
+        match self {
+            Component::Prefix(prefix) => prefix.as_os_str(),
+            Component::RootDir => RefOsStr::new("\\"),
+            Component::CurDir => RefOsStr::new("."),
+            Component::ParentDir => RefOsStr::new(".."),
+            Component::Normal(name) => name,
+        }
+    }
+}
+
+impl Debug for Component<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match *self {
+            Component::Prefix(prefix) => f.debug_tuple("Prefix").field(&prefix.0).finish(),
+            Component::RootDir => f.write_str("RootDir"),
+            Component::CurDir => f.write_str("CurDir"),
+            Component::ParentDir => f.write_str("ParentDir"),
+            Component::Normal(name) => f.debug_tuple("Normal").field(&name).finish(),
+        }
+    }
+}
+
+/// The text of a prefix as it was written, and what kind it is. Two are equal if their kinds are (so `c:` and `C:`
+/// are, and `//server/share` and `\\server\share` are).
+#[derive(Clone, Copy)]
+pub struct PrefixComponent<'a>(pub(crate) RefOsStr<'a>, pub(crate) Prefix<'a>);
+
+impl<'a> PrefixComponent<'a> {
+    #[inline]
+    pub fn kind(&self) -> Prefix<'a> {
+        self.1
+    }
+
+    #[inline]
+    pub fn as_os_str(self) -> RefOsStr<'a> {
+        self.0
+    }
+}
+
+impl PartialEq for PrefixComponent<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.1 == other.1
+    }
+}
+
+impl Eq for PrefixComponent<'_> {}
+
+impl PartialOrd for PrefixComponent<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        self.1.partial_cmp(&other.1)
+    }
+}
+
+impl Ord for PrefixComponent<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.1.cmp(&other.1)
+    }
+}
+
+impl Hash for PrefixComponent<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.1.hash(state);
+    }
+}
+
+// What has been taken from either end, as Rust's `State`.
+const PREFIX: u8 = 0; // `C:`
+const START_DIR: u8 = 1; // `\` or `.` or nothing
+const BODY: u8 = 2; // `foo\bar`
+const DONE: u8 = 3;
+
+impl<'a> RefPath<'a> {
+    pub fn components(self) -> Components<'a> {
+        let bytes = self.bytes();
+        let prefix = parse_prefix(bytes);
+        Components { path: bytes, prefix, has_physical_root: has_physical_root(bytes, prefix), front: PREFIX, back: BODY }
+    }
+
+    /// The components' text.
+    #[inline]
+    pub fn iter(self) -> Iter<'a> {
+        Iter(self.components())
+    }
+
+    /// The path itself, its parent, and so on.
+    pub fn ancestors(self) -> Ancestors<'a> {
+        Ancestors { next: Some(self) }
+    }
+}
+
+#[derive(Clone, Drop)]
+pub struct Components<'a> {
+    /// What is left to cut, with the prefix if it has not been taken yet.
+    path: &'a [u8],
+    /// The prefix as it was first parsed.
+    prefix: Option<Prefix<'a>>,
+    /// Whether a separator follows the prefix. `\\server\share` has a root that is not written.
+    has_physical_root: bool,
+    front: u8,
+    back: u8,
+}
+
+impl<'a> Components<'a> {
+    #[inline]
+    pub(super) fn prefix_len(&self) -> usize {
+        match self.prefix {
+            Some(prefix) => prefix.len(),
+            None => 0,
+        }
+    }
+
+    #[inline]
+    pub(super) fn prefix_verbatim(&self) -> bool {
+        match self.prefix {
+            Some(prefix) => prefix.is_verbatim(),
+            None => false,
+        }
+    }
+
+    /// How much of the prefix is still in `path`.
+    #[inline]
+    pub(super) fn prefix_remaining(&self) -> usize {
+        if self.front == PREFIX { self.prefix_len() } else { 0 }
+    }
+
+    /// The prefix, if it is a drive: `C:` alone is not a root, and a name added to it has no separator.
+    #[inline]
+    pub(super) fn prefix_is_drive(&self) -> bool {
+        matches!(self.prefix, Some(Prefix::Disk(_)))
+    }
+
+    /// How much of the path that comes before its names is left.
+    #[inline]
+    fn len_before_body(&self) -> usize {
+        let root = if self.front <= START_DIR && self.has_physical_root { 1 } else { 0 };
+        let cur_dir = if self.front <= START_DIR && self.include_cur_dir() { 1 } else { 0 };
+        self.prefix_remaining() + root + cur_dir
+    }
+
+    #[inline]
+    fn finished(&self) -> bool {
+        self.front == DONE || self.back == DONE || self.front > self.back
+    }
+
+    #[inline]
+    fn is_sep_byte(&self, byte: u8) -> bool {
+        if self.prefix_verbatim() { is_verbatim_sep(byte) } else { is_sep(byte) }
+    }
+
+    /// What is left, with nothing skipped at either end.
+    pub fn as_path(&self) -> RefPath<'a> {
+        let mut copy = self.clone();
+        if copy.front == BODY {
+            copy.trim_left();
+        }
+        if copy.back == BODY {
+            copy.trim_right();
+        }
+        RefPath::of(copy.path)
+    }
+
+    /// Whether the path has a root: a separator after its prefix, or a prefix that has one unwritten.
+    pub(super) fn has_root(&self) -> bool {
+        if self.has_physical_root {
+            return true;
+        }
+        match self.prefix {
+            Some(prefix) => prefix.has_implicit_root(),
+            None => false,
+        }
+    }
+
+    fn include_cur_dir(&self) -> bool {
+        if self.has_root() {
+            return false;
+        }
+        let rest = self.path.split_at(self.prefix_remaining()).1;
+        if rest.len() == 1 {
+            return rest[0] == b'.';
+        }
+        rest.len() >= 2 && rest[0] == b'.' && self.is_sep_byte(rest[1])
+    }
+
+    /// The component that `piece` is, if it is one. `.` is skipped except in a verbatim path, where Windows leaves
+    /// it as a name.
+    fn parse_single_component<'b>(&self, piece: &'b [u8]) -> Option<Component<'b>> {
+        if piece.is_empty() {
+            return None;
+        }
+        if piece.len() == 1 && piece[0] == b'.' {
+            return if self.prefix_verbatim() { Some(Component::CurDir) } else { None };
+        }
+        if piece.len() == 2 && piece[0] == b'.' && piece[1] == b'.' {
+            return Some(Component::ParentDir);
+        }
+        Some(Component::Normal(RefOsStr::from_bytes(piece)))
+    }
+
+    /// The first piece (cut at a separator), how many bytes it and its separator take, and what it is.
+    fn parse_next_component(&self) -> (usize, Option<Component<'a>>) {
+        let path = self.path;
+        let mut index = 0;
+        while index < path.len() && !self.is_sep_byte(path[index]) {
+            index += 1;
+        }
+        let extra = if index < path.len() { 1 } else { 0 };
+        let piece = path.split_at(index).0;
+        (piece.len() + extra, self.parse_single_component(piece))
+    }
+
+    /// The last piece.
+    fn parse_next_component_back(&self) -> (usize, Option<Component<'a>>) {
+        let start = self.len_before_body();
+        let tail = self.path.split_at(start).1;
+        let mut index = tail.len();
+        while index > 0 && !self.is_sep_byte(tail[index - 1]) {
+            index -= 1;
+        }
+        let extra = if index > 0 { 1 } else { 0 };
+        let piece = tail.split_at(index).1;
+        (piece.len() + extra, self.parse_single_component(piece))
+    }
+
+    /// Takes away the empty pieces at the front.
+    fn trim_left(&mut self) {
+        while !self.path.is_empty() {
+            let (size, piece) = self.parse_next_component();
+            if piece.is_some() {
+                return;
+            }
+            self.path = self.path.split_at(size).1;
+        }
+    }
+
+    /// Takes away the empty pieces at the back.
+    fn trim_right(&mut self) {
+        while self.path.len() > self.len_before_body() {
+            let (size, piece) = self.parse_next_component_back();
+            if piece.is_some() {
+                return;
+            }
+            self.path = self.path.split_at(self.path.len() - size).0;
+        }
+    }
+}
+
+impl<'a> Iterator for Components<'a> {
+    type Item = Component<'a>;
+
+    fn next(&mut self) -> Option<Component<'a>> {
+        while !self.finished() {
+            if self.front == BODY {
+                if self.path.is_empty() {
+                    self.front = DONE;
+                } else {
+                    let (size, piece) = self.parse_next_component();
+                    self.path = self.path.split_at(size).1;
+                    if piece.is_some() {
+                        return piece;
+                    }
+                }
+            } else if self.front == START_DIR {
+                self.front = BODY;
+                if self.has_physical_root {
+                    self.path = self.path.split_at(1).1;
+                    return Some(Component::RootDir);
+                } else if let Some(prefix) = self.prefix {
+                    if prefix.has_implicit_root() && !prefix.is_verbatim() {
+                        return Some(Component::RootDir);
+                    }
+                } else if self.include_cur_dir() {
+                    self.path = self.path.split_at(1).1;
+                    return Some(Component::CurDir);
+                }
+            } else if self.prefix_len() == 0 {
+                self.front = START_DIR;
+            } else {
+                self.front = START_DIR;
+                let (raw, rest) = self.path.split_at(self.prefix_len());
+                self.path = rest;
+                if let Some(prefix) = self.prefix {
+                    return Some(Component::Prefix(PrefixComponent(RefOsStr::from_bytes(raw), prefix)));
+                }
+            }
+        }
+        None
+    }
+}
+
+impl<'a> DoubleEndedIterator for Components<'a> {
+    fn next_back(&mut self) -> Option<Component<'a>> {
+        while !self.finished() {
+            if self.back == BODY {
+                if self.path.len() > self.len_before_body() {
+                    let (size, piece) = self.parse_next_component_back();
+                    self.path = self.path.split_at(self.path.len() - size).0;
+                    if piece.is_some() {
+                        return piece;
+                    }
+                } else {
+                    self.back = START_DIR;
+                }
+            } else if self.back == START_DIR {
+                self.back = PREFIX;
+                if self.has_physical_root {
+                    self.path = self.path.split_at(self.path.len() - 1).0;
+                    return Some(Component::RootDir);
+                } else if let Some(prefix) = self.prefix {
+                    if prefix.has_implicit_root() && !prefix.is_verbatim() {
+                        return Some(Component::RootDir);
+                    }
+                } else if self.include_cur_dir() {
+                    self.path = self.path.split_at(self.path.len() - 1).0;
+                    return Some(Component::CurDir);
+                }
+            } else if self.prefix_len() > 0 {
+                self.back = DONE;
+                if let Some(prefix) = self.prefix {
+                    return Some(Component::Prefix(PrefixComponent(RefOsStr::from_bytes(self.path), prefix)));
+                }
+            } else {
+                self.back = DONE;
+                return None;
+            }
+        }
+        None
+    }
+}
+
+impl Debug for Components<'_> {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let left: Vec<Component<'_>> = self.as_path().components().collect();
+        f.debug_tuple("Components").field(&left).finish()
+    }
+}
+
+#[derive(Clone, Drop)]
+pub struct Iter<'a>(Components<'a>);
+
+impl<'a> Iter<'a> {
+    #[inline]
+    pub fn as_path(&self) -> RefPath<'a> {
+        self.0.as_path()
+    }
+}
+
+impl<'a> Iterator for Iter<'a> {
+    type Item = RefOsStr<'a>;
+
+    fn next(&mut self) -> Option<RefOsStr<'a>> {
+        Some(self.0.next()?.as_os_str())
+    }
+}
+
+impl<'a> DoubleEndedIterator for Iter<'a> {
+    fn next_back(&mut self) -> Option<RefOsStr<'a>> {
+        Some(self.0.next_back()?.as_os_str())
+    }
+}
+
+impl Debug for Iter<'_> {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let left: Vec<RefOsStr<'_>> = self.as_path().iter().collect();
+        f.debug_tuple("Iter").field(&left).finish()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Ancestors<'a> {
+    next: Option<RefPath<'a>>,
+}
+
+impl Debug for Ancestors<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Ancestors").field("next", &self.next).finish()
+    }
+}
+
+impl<'a> Iterator for Ancestors<'a> {
+    type Item = RefPath<'a>;
+
+    fn next(&mut self) -> Option<RefPath<'a>> {
+        let path = self.next?;
+        self.next = path.parent();
+        Some(path)
+    }
+}

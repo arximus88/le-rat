@@ -33,7 +33,7 @@ impl Dir {
             .output()
             .expect("antt runs");
         let printed = [&out.stdout, &out.stderr]
-            .map(|bytes| String::from_utf8_lossy(bytes))
+            .map(|bytes| common::said(bytes))
             .concat();
         let warnings = (printed.lines().filter(|line| line.contains("warning")))
             .map(|line| line.trim_start_matches("./").to_string())

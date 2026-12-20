@@ -1,0 +1,135 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `ws2_32.dll`: Winsock 2.2, the sockets of Windows. Each function's doc starts with the page of Microsoft's
+//! documentation that the declaration follows (the prefix `https://learn.microsoft.com/en-us/` is left out), and says
+//! in one line what a caller must know that the types do not. `check.py` in `windows-sdk/` compares each declaration
+//! with the SDK's header.
+//!
+//! Conventions: a socket is a `Socket` (`usize`, see `types.rt`) and is closed with `closesocket`, never with
+//! `CloseHandle`. `WSASocketW` and `accept` give `INVALID_SOCKET` (all ones) on failure; every other function gives 0
+//! (or a count) and `SOCKET_ERROR` (-1) on failure. The error is read with `WSAGetLastError`, not `GetLastError`,
+//! right after the call, and is a number of 10000 or more (`WSAE...` in `consts.rt`). Call `WSAStartup` once before
+//! any other function. A length or a count is an `int` (`i32`): a caller splits a buffer above 2^31 - 1 bytes. An
+//! address is a pointer to a `sockaddr` written as bytes (`*const u8`, `SockAddrIn` and `SockAddrIn6` of `types.rt`
+//! give the layouts) with its length in an `i32`. An optional pointer is passed as null (`core::ptr::null_mut()`),
+//! and a callback that may be null is a `usize`: pass 0. A function that cannot fail and touches no memory is `safe`.
+
+use crate::os::windows::types::{Overlapped, PollFd, Socket, WsaData};
+
+unsafe extern "win64" {
+    // ---- Starting and errors
+
+    /// win32/api/winsock2/nf-winsock2-wsastartup. 0, or the error code itself (not through `WSAGetLastError`).
+    /// `version_requested` is `WINSOCK_VERSION` (2.2). A caller checks that `data.version` is the one it asked for,
+    /// and calls `WSACleanup` if it is not.
+    pub fn WSAStartup(version_requested: u16, data: *mut WsaData) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-wsacleanup. One call for each successful `WSAStartup`.
+    pub fn WSACleanup() -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-wsagetlasterror. Per thread. Call it right after the failing call.
+    pub safe fn WSAGetLastError() -> i32;
+
+    // ---- Making, connecting and closing
+
+    /// win32/api/winsock2/nf-winsock2-wsasocketw. `INVALID_SOCKET` on failure. `info` may be null. `group` 0 is no
+    /// group. `flags` is `WSA_FLAG_OVERLAPPED`, and `WSA_FLAG_NO_HANDLE_INHERIT` for a socket that a child process
+    /// does not inherit (Windows 7 SP1 or later). `socket()` has no `flags`, and makes an overlapped socket.
+    pub fn WSASocketW(af: i32, kind: i32, protocol: i32, info: *mut u8, group: u32, flags: u32) -> Socket;
+
+    /// win32/api/winsock2/nf-winsock2-closesocket. A non-blocking socket with a linger time that is not 0 fails with
+    /// `WSAEWOULDBLOCK` and stays open.
+    pub fn closesocket(socket: Socket) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-bind. `name_length` is the size of the address: 16 for IPv4, 28 for IPv6.
+    pub fn bind(socket: Socket, name: *const u8, name_length: i32) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-listen. `backlog` `SOMAXCONN` lets the provider choose.
+    pub fn listen(socket: Socket, backlog: i32) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-accept. `INVALID_SOCKET` on failure. No flags: the new socket has the listener's
+    /// properties, its blocking mode too. `name` and `name_length` may be null; `name_length` is in and out.
+    pub fn accept(socket: Socket, name: *mut u8, name_length: *mut i32) -> Socket;
+
+    /// win32/api/winsock2/nf-winsock2-connect. On a non-blocking socket `WSAEWOULDBLOCK` means that the connection
+    /// is under way (Linux says `EINPROGRESS`): wait for the socket to be writable.
+    pub fn connect(socket: Socket, name: *const u8, name_length: i32) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-shutdown. `how` is `SD_RECEIVE`, `SD_SEND` or `SD_BOTH`.
+    pub fn shutdown(socket: Socket, how: i32) -> i32;
+
+    // ---- Sending and receiving
+
+    /// win32/api/winsock2/nf-winsock2-send. The count of bytes taken, or `SOCKET_ERROR`. `flags` is `MSG_OOB` or
+    /// `MSG_DONTROUTE`.
+    pub fn send(socket: Socket, buffer: *const u8, length: i32, flags: i32) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-recv. The count of bytes, 0 for a graceful close of a stream, or
+    /// `SOCKET_ERROR`. `flags` is `MSG_PEEK` or `MSG_OOB`.
+    pub fn recv(socket: Socket, buffer: *mut u8, length: i32, flags: i32) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-sendto. `to` and `to_length` are an address as for `connect`.
+    pub fn sendto(
+        socket: Socket,
+        buffer: *const u8,
+        length: i32,
+        flags: i32,
+        to: *const u8,
+        to_length: i32,
+    ) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-recvfrom. A datagram that does not fit is cut and fails with `WSAEMSGSIZE`
+    /// (Linux cuts it and says nothing). `from` and `from_length` may be null; `from_length` is in and out.
+    pub fn recvfrom(
+        socket: Socket,
+        buffer: *mut u8,
+        length: i32,
+        flags: i32,
+        from: *mut u8,
+        from_length: *mut i32,
+    ) -> i32;
+
+    // ---- Names, options and modes
+
+    /// win32/api/winsock2/nf-winsock2-getsockname. `name_length` is in (the room) and out (the size).
+    pub fn getsockname(socket: Socket, name: *mut u8, name_length: *mut i32) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-getpeername. Same rules as `getsockname`.
+    pub fn getpeername(socket: Socket, name: *mut u8, name_length: *mut i32) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-setsockopt. `level` is `SOL_SOCKET` or an `IPPROTO_...`. A boolean or number
+    /// is a 4-byte `int`; `SO_RCVTIMEO` and `SO_SNDTIMEO` are a `DWORD` of milliseconds, not a `timeval`.
+    pub fn setsockopt(socket: Socket, level: i32, name: i32, value: *const u8, length: i32) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-getsockopt. `length` is in and out. Use the `length` that Windows wrote: a flag
+    /// such as `TCP_NODELAY` or `SO_KEEPALIVE` came back as one byte, not an `int`, on Windows Server 2025 (the page
+    /// does not say).
+    pub fn getsockopt(socket: Socket, level: i32, name: i32, value: *mut u8, length: *mut i32) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-ioctlsocket. `command` is a `long` (32 bits): `FIONBIO` as an `i32`, with
+    /// `argument` pointing to a `u_long` that is 1 for non-blocking and 0 for blocking.
+    pub fn ioctlsocket(socket: Socket, command: i32, argument: *mut u32) -> i32;
+
+    /// win32/api/winsock2/nf-winsock2-wsaioctl. For `SIO_UDP_CONNRESET` (the codes are in `consts.rt`). `returned`
+    /// may be null only with an `overlapped`, and `routine` is 0 for none.
+    pub fn WSAIoctl(
+        socket: Socket,
+        control_code: u32,
+        in_buffer: *mut u8,
+        in_size: u32,
+        out_buffer: *mut u8,
+        out_size: u32,
+        returned: *mut u32,
+        overlapped: *mut Overlapped,
+        routine: usize,
+    ) -> i32;
+
+    // ---- Waiting
+
+    /// win32/api/winsock2/nf-winsock2-wsapoll. Sockets only. The count of entries with a `revents`, 0 for the
+    /// timeout, or `SOCKET_ERROR`. `timeout` is in milliseconds, negative waits for ever. The bits are Windows' own
+    /// (`POLLRDNORM` and so on in `consts.rt`). A failed non-blocking `connect` is reported by this function only
+    /// since Windows 10 version 2004.
+    pub fn WSAPoll(entries: *mut PollFd, count: u32, timeout: i32) -> i32;
+}

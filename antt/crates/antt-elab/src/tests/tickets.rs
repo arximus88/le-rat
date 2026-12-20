@@ -659,17 +659,12 @@ fn a_mutual_block_may_stand_at_a_ticket() {
     let members = vec![member(&mut h, "a"), member(&mut h, "b")];
     let block = crate::build::mutual(&[], members, false).expect("closes");
     let out = h.entry.submit(&h.names, &block);
-    // (The block is taken for what it is, and judged: two functions that match nothing are no block, and that is what is said, at the ticket. Blocks that
-    // are admitted stand at tickets in [`the_accepted_texts_at_tickets`].)
+    // (#32's cut splits a block whose members do not call each other: `a` and `b` are each
+    // admitted alone at the ticket, so the block stands and nothing is refused. An admitted
+    // block stands at a ticket; the refusals of a connected block are pinned elsewhere.)
     assert!(out.refused.is_none(), "{:?}", out.refused);
     let errors: Vec<_> = out.reports.iter().flat_map(|d| &d.errors).collect();
-    assert!(
-        !errors.is_empty()
-            && errors
-                .iter()
-                .all(|e| e.span == at && !e.words().contains("ticket")),
-        "{errors:#?}"
-    );
+    assert!(errors.is_empty(), "{errors:#?}");
 }
 
 /// The plug-in of the root `T`, whose one module `T.M` it fills with `x`, at a ticket under the handle 9.

@@ -344,14 +344,14 @@ pub after : {start : Start} {rule : S.Rule} (kind : TokenKind)
     → Branch (at kind) reads (S.after kind rule).1
 after kind rule = at kind ⇒ skip >> rule
 
-pub skip_hints : (is_closure : Bool) → Tame waits (S.skip_hints is_closure)
+pub skip_hints : (is_closure inner_only : Bool) → Tame waits (S.skip_hints is_closure inner_only)
 unfolding S.skip_hints
-skip_hints is_closure =
-    waiting (S.skip_hints is_closure unused)
-      λ state. omega (advance_shortens (hints_len is_closure state.rest) state.rest)
+skip_hints is_closure inner_only =
+    waiting (S.skip_hints is_closure inner_only unused)
+      λ state. omega (advance_shortens (hints_len is_closure inner_only state.rest) state.rest)
 
 pub hints : Tame waits S.hints
-hints = at Pound ⇒ skip_hints false ∣ nothing
+hints = at Pound ⇒ skip_hints false false ∣ nothing
 
 pub eat : (kind : TokenKind) → Tame waits (S.eat kind)
 eat kind = after kind nothing ∣ nothing

@@ -1,0 +1,58 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! How a source root is spelled for the loader. The loader splits a path at `/` only, and a Windows program
+//! gets paths with `\`, so it spells each source root with `/` first (see [`crate::host`]). Nothing here asks
+//! what the host is, so every host compiles it and a test on Linux can call it.
+
+/// The path with each `\` as `/`, so that `C:\x\lib.rt` is `C:/x/lib.rt`. Windows reads both. The error names
+/// the path as it was written, for a form that has no such spelling:
+/// - `\\server\share\x` and `\\?\C:\x` begin with two separators. The second is not read the same way when
+///   it has `/`, and the first is not one that a source root is likely to be.
+/// - `C:lib.rt` is in the current folder of the drive C, which a path with `/` can't say.
+pub fn slashed(path: &str) -> Result<String, String> {
+    let mut chars = path.chars();
+    let (first, second, third) = (chars.next(), chars.next(), chars.next());
+    if matches!((first, second), (Some('\\'), Some('\\' | '/')) | (Some('/'), Some('\\'))) {
+        return Err(format!(
+            "error: `{path}` begins with two separators, as a network path or a `\\\\?\\` path does; write a path from a drive or from the current folder"
+        ));
+    }
+    if matches!(first, Some(letter) if letter.is_ascii_alphabetic())
+        && second == Some(':')
+        && !matches!(third, Some('/' | '\\'))
+    {
+        return Err(format!(
+            "error: `{path}` is in the current folder of a drive; write a separator after the `:`"
+        ));
+    }
+
+    let mut spelled = String::new();
+    for c in path.chars() {
+        spelled.push(if c == '\\' { '/' } else { c });
+    }
+    Ok(spelled)
+}
+
+/// A word of `build`, which is `NAME=ROOT,DEPENDENCY...`, with its root spelled by [`slashed`]. A crate that is
+/// already built is given by its `.rti`, which the loader doesn't read, so that stays as it was written. A word
+/// with no `=` is left for `build` to refuse.
+pub fn slashed_crate(word: &str) -> Result<String, String> {
+    let Some((name, rest)) = word.split_once('=') else {
+        return Ok(String::from(word));
+    };
+    let (path, dependencies) = match rest.split_once(',') {
+        Some((path, dependencies)) => (path, Some(dependencies)),
+        None => (rest, None),
+    };
+    if path.ends_with(".rti") {
+        return Ok(String::from(word));
+    }
+
+    let mut spelled = format!("{name}={}", slashed(path)?);
+    if let Some(dependencies) = dependencies {
+        spelled.push(',');
+        spelled.push_str(dependencies);
+    }
+    Ok(spelled)
+}

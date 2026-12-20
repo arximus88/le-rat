@@ -46,7 +46,10 @@ impl Said {
     fn lines(&self) -> Vec<Value> {
         (self.stdout.lines())
             .map(|line| {
-                serde_json::from_str(line).unwrap_or_else(|e| panic!("no JSON ({e}): {line}"))
+                let mut json =
+                    serde_json::from_str(line).unwrap_or_else(|e| panic!("no JSON ({e}): {line}"));
+                common::slashed_files(&mut json);
+                json
             })
             .collect()
     }
@@ -91,8 +94,8 @@ impl Project {
             .expect("antt runs");
         Said {
             code: out.status.code(),
-            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            stdout: common::said(&out.stdout),
+            stderr: common::said(&out.stderr),
         }
     }
 
@@ -756,6 +759,7 @@ fn the_run_goes_on_past_a_refused_file() {
 /// A folder below the one that was named, which cannot be listed, costs what lies in it and no other file: it has a refused line at its place. (It is nested so deep that its
 /// path is longer than the system takes. The tests run as root on some machines, for whom no folder is closed.)
 #[test]
+#[cfg(unix)] // (a path of 5000 characters, which Windows does not take)
 fn a_subfolder_that_cannot_be_listed_costs_no_other_file() {
     let p = Project::new("deep");
     // (each step goes down by a short relative name, which the system takes at any depth)
@@ -822,6 +826,7 @@ fn every_file_has_its_line_however_many_there_are() {
 /// A reader that goes away has what it wanted: no panic and no failure. Where standard output cannot be written for another reason, that is said in one
 /// line, with exit status 2.
 #[test]
+#[cfg(unix)] // (3000 arguments are more than a Windows command line holds)
 fn a_reader_that_goes_away_is_no_failure() {
     let p = Project::new("gone");
     let nat = p.file("Nat");

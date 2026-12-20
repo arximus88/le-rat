@@ -1,8 +1,8 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The test runs again in a process of its own, under a limit of 1 GiB.
-#![cfg(all(unix, not(miri)))]
+//! The test runs again in a process of its own, under a limit of 1 GiB. Only Linux says through /proc what `ulimit` leaves.
+#![cfg(all(target_os = "linux", not(miri)))]
 
 fn is_limited(test: &str) -> bool {
     let inner = std::env::var("LIMITED").is_ok();

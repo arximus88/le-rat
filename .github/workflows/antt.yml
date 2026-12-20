@@ -13,18 +13,28 @@ on:
 permissions:
   contents: read
 
-# A newer push to a PR cancels the older run. Runs on main are never
-# cancelled, and each push to main has its own group (its sha): one shared
-# group let a newer pending run replace an older one, so most main runs ended
-# cancelled and the bot had nothing finished to read.
+# A pull request has one group, named by its number: a newer push to it
+# cancels the older run, and pr-closed.yml joins the group to cancel the run
+# when the pull request closes. The number, never github.ref alone: on the
+# closed event of a merged pull request the ref is the base branch.
+# Pushes to main share one group and are never cancelled once started: one
+# run goes on to its end and the newest push waits behind it, taking the
+# place of a push that was still waiting. So the bot always gets a finished
+# run of main, and no more than one run of main ever waits. (A group for
+# each push let every merge start its own run; with forty merges in an hour
+# none of them finished, and the queue only grew: #793.)
 concurrency:
-  group: antt-${{ github.ref }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}
+  group: antt-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main-push' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
     name: does this touch antt
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read   # a run on main asks which commit of main last passed
     outputs:
       antt: ${{ steps.diff.outputs.antt }}
       stack: ${{ steps.diff.outputs.stack }}
@@ -38,21 +48,34 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          # A run dispatched on a branch other than main (the auto-merge bot's
-          # checklist PR, upstream-sync) is judged by what it changes from main.
-          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != main ]; then
-            BASE=origin/main; HEAD=HEAD
-          elif [ "$EVENT" != pull_request ]; then
-            { echo antt=true; echo stack=true; } >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          # Judge what the merge itself changes: a three-dot diff reads from one
-          # merge base and, with two, can hide files. A conflict runs everything.
-          if ! tree=$(git merge-tree --write-tree --no-messages "$BASE" "$HEAD"); then
-            { echo antt=true; echo stack=true; } >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          files=$(git diff --name-only "$BASE" "$tree")
+          everything() { { echo antt=true; echo stack=true; } >> "$GITHUB_OUTPUT"; exit 0; }
           touches() { if grep -qE "$1" <<< "$files"; then echo true; else echo false; fi; }
+          if [ "$EVENT" != pull_request ] && [ "$REF" = main ]; then
+            # A run on main is judged by what main changed since the commit
+            # of its newest finished run, if ci-ok passed there, so a push of
+            # only site/, docs/, rfcs/ or Markdown starts none of the heavy
+            # jobs. That commit, not the push's own parent: a push whose run
+            # was replaced while it waited was never tested, and its changes
+            # must still count. After a red run, or with none, run everything.
+            BASE=$(python3 -B .github/scripts/ci_queue.py passed-base antt.yml) || everything
+            git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null || everything
+            files=$(git diff --name-only "$BASE" HEAD)
+          else
+            # A run dispatched on a branch other than main (the auto-merge bot's
+            # checklist PR, upstream-sync) is judged by what it changes from main.
+            if [ "$EVENT" = workflow_dispatch ]; then
+              BASE=origin/main; HEAD=HEAD
+            elif [ "$EVENT" != pull_request ]; then
+              everything
+            fi
+            # Judge what the merge itself changes: a three-dot diff reads from one
+            # merge base and, with two, can hide files. A conflict runs everything.
+            tree=$(git merge-tree --write-tree --no-messages "$BASE" "$HEAD") || everything
+            files=$(git diff --name-only "$BASE" "$tree")
+          fi
           {
             echo "antt=$(touches '^(antt/|\.github/workflows/antt\.yml$)')"
             echo "stack=$(touches '^(stack/|\.github/workflows/antt\.yml$)')"
@@ -125,11 +148,19 @@ jobs:
         run: python3 ../.github/scripts/first_proof.py target/release/antt
 
   stack:
-    name: stack library tests
+    name: stack library tests (part ${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The negative controls are split over this many runners; each takes every
+    # PARTS-th control (stack/controls.py --shard). The one key `part` only
+    # makes the jobs: which part a job runs comes from strategy.job-index, so
+    # no two jobs run the same part, and job-total is the number of parts.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The stack crates are Rattle's Rust dialect, so rustc builds and tests
@@ -141,7 +172,7 @@ jobs:
       # Each control plants one realistic bug in a copy of stack/ and must
       # make exactly its named test fail, so the tests above can't go blind.
       - name: Negative controls (each planted bug must be caught)
-        run: python3 -B stack/controls.py
+        run: python3 -B stack/controls.py --shard "$(( ${{ strategy.job-index }} + 1 ))/${{ strategy.job-total }}"
 
   repo:
     name: repo checks (workflows, Windows paths, fork changes)
@@ -166,6 +197,10 @@ jobs:
           ./actionlint -color
       - name: Every tracked path can be checked out on Windows
         run: python3 .github/scripts/windows_paths.py
+      - name: CODEOWNERS owners match MAINTAINERS
+        run: python3 -B .github/scripts/codeowners.py --check
+      - name: The page loads each stylesheet and script by its content hash
+        run: python3 -B .github/scripts/site_assets.py --check
       - name: The page's FAQ markup matches its visible questions
         run: python3 .github/scripts/site_faq.py
       - name: The support grid in README and on the page matches site/support.json

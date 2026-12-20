@@ -1,4 +1,4 @@
-error: a value that is passed to or from C here has a field whose layout C doesn't know
+error: a value that is passed to or from foreign code here has a field whose layout that code doesn't know
  --> pointers.rt:8:5
   |
 8 |     fn holds(holder: Holder<Option<u8>>);
@@ -28,7 +28,7 @@ error: this needs an `unsafe` block
 29 |     pointer();
    |     ^^^^^^^^^
 
-error: this call passes a value that C can't take, or whose type is generic
+error: this call passes a value that foreign code can't take, or whose type is generic
   --> pointers.rt:33:5
    |
 33 |     pointer(Holder(value));

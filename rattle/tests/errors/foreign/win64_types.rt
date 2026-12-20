@@ -1,0 +1,9 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// The types of an `extern "win64"` function follow the rules of `extern "C"`.
+
+unsafe extern "win64" {
+    fn takes_tuple(pair: (u32, u32));
+    fn takes_string(text: String) -> u64;
+}

@@ -1,0 +1,63 @@
+# The rows of Microsoft's table, "Parsing C command-line arguments"
+prog.exe "a b c" d e
+prog.exe "ab\"c" "\\" d
+prog.exe a\\\b d"e f"g h
+prog.exe a\\\"b c d
+prog.exe a\\\\"b c" d e
+prog.exe a"b"" c d
+# Separators
+prog.exe
+prog.exe<<0020>>
+prog.exe    a    b<<0020>><<0020>><<0020>>
+prog.exe	a		b<<0009>>
+prog.exe a<<0009>>b
+# Empty arguments and quotes at the end
+prog.exe ""
+prog.exe "" ""
+prog.exe a "" b
+prog.exe "
+prog.exe a "
+prog.exe "abc
+prog.exe "a b
+prog.exe "a b"<<0020>><<0020>>
+prog.exe """
+prog.exe """"
+prog.exe """a"""
+prog.exe a""b
+prog.exe "a""b"
+prog.exe "a b"c"d e"
+# Backslashes: 2n and 2n+1 before a quote, and none
+prog.exe a\\b
+prog.exe a\b\ c
+prog.exe "a\\" b
+prog.exe "a\\\" b"
+prog.exe \"
+prog.exe \\"
+prog.exe \\\"
+prog.exe a\\\\\"b
+prog.exe a\\\\"b c" d
+prog.exe C:\dir\ "C:\dir with space\" x
+prog.exe \\server\share\x
+prog.exe -x="a b" --y 'c d' a^b
+# The program's name
+"C:\Program Files\app.exe" x
+"prog.exe"x y
+"prog\"" a
+"prog name" "a b"
+"" a
+   prog.exe a
+	prog.exe a
+prog.exe" a b
+prog"" a
+# Non-ASCII, and units that are not text
+prog.exe é€𝄞
+prog.exe "é €" 𝄞
+é€.exe ü
+prog.exe a<<D800>>b
+prog.exe <<DC00>>
+prog.exe <<DC00>><<D800>>x
+prog.exe <<D83D>><<DE00>>
+prog.exe "<<D800>>" z
+# No command line
+@empty
+@null

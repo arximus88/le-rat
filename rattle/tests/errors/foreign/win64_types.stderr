@@ -1,0 +1,13 @@
+error: foreign code can't take or return this type
+ --> win64_types.rt:7:26
+  |
+7 |     fn takes_tuple(pair: (u32, u32));
+  |                          ^^^^^^^^^^
+
+error: foreign code can't take or return this type
+ --> win64_types.rt:8:27
+  |
+8 |     fn takes_string(text: String) -> u64;
+  |                           ^^^^^^
+
+found 2 errors

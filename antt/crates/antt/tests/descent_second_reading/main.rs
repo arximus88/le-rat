@@ -713,7 +713,9 @@ fn run(job: Job, root: &Path, each: bool, probed: bool, stack: antt_terms::Stack
             .strip_prefix(root)
             .unwrap_or(path)
             .display()
-            .to_string();
+            .to_string()
+            // (the texts are named with `/` on every platform: NOT_READ and the lists above are)
+            .replace('\\', "/");
         match module {
             Some(module) => read_text(&mut tally, reader, &shown, Some(path), module, each, probed),
             None => {
@@ -889,7 +891,9 @@ fn every_admitted_function_descends_as_written() {
             .strip_prefix(&repo)
             .unwrap_or(tree)
             .display()
-            .to_string();
+            .to_string()
+            // (DESCEND_AT_LEAST names the trees with `/`: without this its floors would never match on Windows)
+            .replace('\\', "/");
         let floor = DESCEND_AT_LEAST.iter().find(|(t, _)| *t == shown);
         if let Some((_, floor)) = floor.filter(|(_, floor)| counts.descends < *floor) {
             too_few.push(format!(

@@ -50,6 +50,17 @@ pub fn core(args: &[&str]) -> (i32, String) {
     (run.status.code().expect("an exit status"), said)
 }
 
+/// The kernels a test runs each check under: the proved one too where it
+/// runs, the new one alone where it does not.
+#[allow(dead_code)] // (the with_elab tests run it all under the judge kernel)
+pub fn kernels() -> &'static [&'static str] {
+    if antt_core::PROVED_KERNEL_RUNS_HERE {
+        &["proved", "new"]
+    } else {
+        &["new"]
+    }
+}
+
 /// On one thread, and in the same words on several.
 #[track_caller]
 pub fn ends(args: &[&str], status: i32, words: &[&str]) {

@@ -1,0 +1,404 @@
+// Modified by Anthropic, 2026-12-14
+// Modified by the Open Rattle contributors, 2026.
+
+//! Paths, as Windows has them: `\` and `/` between names, an optional prefix (`C:`, `\\server\share`, `\\?\C:`,
+//! `\\.\NUL`) and a root.
+//!
+//! This is the twin of `path.rt` for `--target x86_64-windows` (a file `NAME.windows.rt` takes the place of `NAME.rt`
+//! there). It has the same items, and follows the rules of Rust's `std::path` on Windows (Rust 1.94.1); see
+//! `path/components.windows.rt`. A path is a byte string that is meant to be UTF-8, and every byte that the rules read
+//! is ASCII, so any other byte is only part of a name. Nothing in these files is proved, and none of the contracts
+//! of the Linux files is kept.
+
+mod boxed;
+mod buffer;
+mod components;
+mod cow;
+mod key;
+mod queries;
+mod shared;
+
+pub use boxed::BoxPath;
+pub use buffer::PathBuf;
+pub use components::{Ancestors, Component, Components, Iter, Prefix, PrefixComponent};
+pub use crate::ffi::os_str::Display;
+pub use crate::fs::AsPath;
+pub use queries::absolute;
+pub use shared::{ArcPath, RcPath};
+
+use core::cmp::Ordering;
+use core::hash::{Hash, Hasher};
+use core::ops::DerefUnsized;
+use core::slice::words::{find_byte, rfind_byte};
+use crate::borrow::{Borrow, Cow, CowStr, IntoOwned, Like, Reference};
+use crate::boxed::Box;
+use crate::error::Error;
+use crate::ffi::{AsOsStr, IntoOsStr, RefOsStr};
+use crate::fmt::{self, Debug, Formatter};
+use crate::vec::Vec;
+use crate::rc::Rc;
+use crate::sync::Arc;
+use key::{are_equal, hash, order};
+
+pub const MAIN_SEPARATOR: char = '\\';
+pub const MAIN_SEPARATOR_STR: &str = "\\";
+
+#[inline]
+pub fn is_separator(character: char) -> bool {
+    character == '/' || character == '\\'
+}
+
+/// Like `str`, this isn't a type.
+#[ref_form(RefPath)]
+#[form_in(Arc, ArcPath)]
+#[form_in(AsRef, AsPath)]
+#[form_in(Box, BoxPath)]
+#[form_in(Cow, CowPath)]
+#[form_in(Rc, RcPath)]
+pub enum Path {}
+
+impl<'a> RefPath<'a> {
+    pub fn new<S: IntoOsStr<'a>>(text: S) -> RefPath<'a>
+    {
+        RefPath::of(text.into_os_str().as_bytes())
+    }
+}
+
+/// A borrowed `PathBuf`, as a `&str` is a borrowed `String`.
+#[derive(Clone, Copy)]
+pub struct RefPath<'a> {
+    pub(crate) bytes: &'a [u8],
+}
+
+impl<'a> RefPath<'a> {
+    #[inline]
+    pub(crate) fn of(bytes: &'a [u8]) -> RefPath<'a>
+    {
+        RefPath { bytes }
+    }
+
+    #[inline]
+    pub(crate) fn bytes(self) -> &'a [u8]
+    {
+        self.bytes
+    }
+
+    #[inline]
+    pub fn as_os_str(self) -> RefOsStr<'a>
+    {
+        RefOsStr::from_bytes(self.bytes)
+    }
+
+    #[inline]
+    pub fn to_str(self) -> Option<&'a str>
+    {
+        self.as_os_str().to_str()
+    }
+
+    pub fn to_string_lossy(self) -> CowStr<'a> {
+        self.as_os_str().to_string_lossy()
+    }
+
+    pub fn display(self) -> Display<'a> {
+        self.as_os_str().display()
+    }
+
+    pub fn to_path_buf(self) -> PathBuf
+    {
+        PathBuf { bytes: Vec::from(self.bytes) }
+    }
+
+    pub fn to_owned(self) -> PathBuf
+    {
+        self.to_path_buf()
+    }
+
+    #[inline]
+    pub fn has_root(self) -> bool
+    {
+        self.components().has_root()
+    }
+
+    #[inline]
+    pub fn is_absolute(self) -> bool
+    {
+        self.has_root() && self.components().prefix_len() > 0
+    }
+
+    #[inline]
+    pub fn is_relative(self) -> bool
+    {
+        !self.is_absolute()
+    }
+
+    // ---- Its parts
+
+    /// All but the last component. The root and the empty path have none.
+    pub fn parent(self) -> Option<RefPath<'a>> {
+        let mut rest = self.components();
+        match rest.next_back()? {
+            Component::Normal(_) | Component::CurDir | Component::ParentDir => Some(rest.as_path()),
+            _ => None,
+        }
+    }
+
+    /// The last component, if that is a name.
+    pub fn file_name(self) -> Option<RefOsStr<'a>>
+    {
+        match self.components().next_back()? {
+            Component::Normal(name) => Some(name),
+            _ => None,
+        }
+    }
+
+    /// The file's name, up to its extension.
+    pub fn file_stem(self) -> Option<RefOsStr<'a>>
+    {
+        let name = self.file_name()?;
+        match split_extension(name.as_bytes()) {
+            Some((stem, _)) => Some(RefOsStr::from_bytes(stem)),
+            None => Some(name),
+        }
+    }
+
+    /// The file's name, with every extension removed.
+    #[partial]
+    #[never_panics]
+    pub fn file_prefix(self) -> Option<RefOsStr<'a>> {
+        let mut name = self.file_name()?.as_bytes();
+        while let Some((stem, _)) = split_extension(name) {
+            name = stem;
+        }
+        Some(RefOsStr::from_bytes(name))
+    }
+
+    /// What follows the last dot of the file's name, unless that dot is its first byte.
+    pub fn extension(self) -> Option<RefOsStr<'a>>
+    {
+        let (_, extension) = split_extension(self.file_name()?.as_bytes())?;
+        Some(RefOsStr::from_bytes(extension))
+    }
+
+    // ---- These compare whole components.
+
+    #[partial]
+    #[never_panics]
+    pub fn strip_prefix<P: AsPath + Drop>(self, base: P) -> Result<RefPath<'a>, StripPrefixError>
+    {
+        let (mut rest, mut wanted) = (self.components(), base.as_ref().components());
+        while let Some(expected) = wanted.next() {
+            if !is_same(expected, rest.next()) {
+                return Err(StripPrefixError(()));
+            }
+        }
+        Ok(rest.as_path())
+    }
+
+    #[partial]
+    #[never_panics]
+    pub fn starts_with<P: AsPath + Drop>(self, base: P) -> bool
+    {
+        self.strip_prefix(base).is_ok()
+    }
+
+    #[partial]
+    #[never_panics]
+    pub fn ends_with<P: AsPath + Drop>(self, child: P) -> bool
+    {
+        let (mut rest, mut wanted) = (self.components(), child.as_ref().components());
+        while let Some(expected) = wanted.next_back() {
+            if !is_same(expected, rest.next_back()) {
+                return false;
+            }
+        }
+        true
+    }
+
+    // ---- These edit a copy, as `PathBuf`'s methods do.
+
+    pub fn join<P: AsPath + Drop>(self, path: P) -> PathBuf
+    {
+        let mut copy = self.to_path_buf();
+        copy.push(path);
+        copy
+    }
+
+    pub fn with_file_name<S: AsOsStr + Drop>(self, name: S) -> PathBuf
+    {
+        let mut copy = self.to_path_buf();
+        copy.set_file_name(name);
+        copy
+    }
+
+    pub fn with_extension<S: AsOsStr + Drop>(self, extension: S) -> PathBuf
+    {
+        let mut copy = self.to_path_buf();
+        copy.set_extension(extension);
+        copy
+    }
+
+    pub fn with_added_extension<S: AsOsStr + Drop>(self, extension: S) -> PathBuf
+    {
+        let mut copy = self.to_path_buf();
+        copy.add_extension(extension);
+        copy
+    }
+}
+
+impl Debug for RefPath<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Debug::fmt(&self.as_os_str(), f)
+    }
+}
+
+impl<'a> IntoOsStr<'a> for RefPath<'a> {
+
+    #[inline]
+    fn into_os_str(self) -> RefOsStr<'a> {
+        self.as_os_str()
+    }
+}
+
+impl<'a, 'b> DerefUnsized<'a> for RefPath<'b> {
+    type Ref = RefPath<'b>;
+
+    #[inline]
+    fn deref(&'a self) -> RefPath<'b> {
+        *self
+    }
+}
+
+/// This and the next let `==` compare a path with a string.
+impl<'a> From<&'a str> for RefPath<'a> {
+
+    fn from(text: &'a str) -> RefPath<'a> {
+        RefPath::new(text)
+    }
+}
+
+impl<'a> From<RefOsStr<'a>> for RefPath<'a> {
+
+    fn from(text: RefOsStr<'a>) -> RefPath<'a> {
+        RefPath::new(text)
+    }
+}
+
+pub type CowPath<'a> = Cow<RefPath<'a>, PathBuf>;
+
+impl<'a, 'q> Like<RefPath<'q>> for RefPath<'a> {
+}
+
+impl<'q> Reference for RefPath<'q> {
+    type At<'a> = RefPath<'a> where Self: 'a;
+
+    #[inline]
+    fn shorten<'a>(self) -> RefPath<'a> where Self: 'a {
+        self
+    }
+}
+
+impl IntoOwned for RefPath<'_> {
+    type Owned = PathBuf;
+
+
+    fn into_owned(self) -> PathBuf {
+        self.to_path_buf()
+    }
+}
+
+impl<'q> Borrow<RefPath<'q>> for RefPath<'_> {
+
+    #[inline]
+    fn borrow<'a>(&'a self) -> RefPath<'a> where RefPath<'q>: 'a {
+        *self
+    }
+}
+
+impl<'q> Borrow<RefPath<'q>> for PathBuf {
+
+    #[inline]
+    fn borrow<'a>(&'a self) -> RefPath<'a> where RefPath<'q>: 'a {
+        RefPath { bytes: self.bytes.as_slice() }
+    }
+}
+
+impl<'a> IntoIterator for RefPath<'a> {
+    type Item = RefOsStr<'a>;
+    type IntoIter = Iter<'a>;
+
+
+    fn into_iter(self) -> Iter<'a> {
+        self.iter()
+    }
+}
+
+impl PartialEq for RefPath<'_> {
+
+    fn eq(&self, other: &Self) -> bool {
+        are_equal(self.bytes, other.bytes)
+    }
+}
+
+impl Eq for RefPath<'_> {}
+
+impl PartialOrd for RefPath<'_> {
+
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(order(self.bytes, other.bytes))
+    }
+}
+
+impl Ord for RefPath<'_> {
+
+    fn cmp(&self, other: &Self) -> Ordering {
+        order(self.bytes, other.bytes)
+    }
+}
+
+impl Hash for RefPath<'_> {
+
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        hash(self.bytes, state);
+    }
+}
+
+fn is_same(expected: Component<'_>, found: Option<Component<'_>>) -> bool {
+    match found {
+        Some(other) => other == expected,
+        None => false,
+    }
+}
+
+fn split_extension(name: &[u8]) -> Option<(&[u8], &[u8])>
+{
+    let (stem, extension) = split_at_last(name, b'.')?;
+    if stem.is_empty() { None } else { Some((stem, extension)) }
+}
+
+/// What is before and after the first such byte.
+pub(crate) fn split_at_first(bytes: &[u8], wanted: u8) -> Option<(&[u8], &[u8])>
+{
+    Some(split_around(bytes, find_byte(wanted, bytes)?))
+}
+
+fn split_at_last(bytes: &[u8], wanted: u8) -> Option<(&[u8], &[u8])>
+{
+    Some(split_around(bytes, rfind_byte(wanted, bytes)?))
+}
+
+fn split_around(bytes: &[u8], index: usize) -> (&[u8], &[u8])
+{
+    let (before, rest) = bytes.split_at(index);
+    (before, rest.split_at(1).1)
+}
+
+#[derive(Clone, Debug, Drop, PartialEq, Eq)]
+pub struct StripPrefixError(());
+
+impl fmt::Display for StripPrefixError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.pad("prefix not found")
+    }
+}
+
+impl Error for StripPrefixError {}

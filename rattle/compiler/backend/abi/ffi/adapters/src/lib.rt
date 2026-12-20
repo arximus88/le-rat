@@ -17,7 +17,7 @@ mod pointers;
 
 use base::{ItemId, Name};
 pub use code::{RED_ZONE_BYTES, bound_floats};
-use foreign::{Crossing, Role};
+use foreign::{Abi, Crossing, Role};
 use layout::{ItemMap, Types};
 use limits::CompilationConfig;
 use mir::PackedDeclaration;
@@ -87,6 +87,9 @@ pub fn add(objects: Vec<Object>, limits: CompilationConfig) -> Result<Vec<Object
     let (mut adapters, mut imports) = (Vec::new(), vec![enter()]);
     for crossing in &all {
         adapters.push(define(&mut types, crossing)?);
+        if let Some(body) = define_body(&mut types, crossing)? {
+            adapters.push(body);
+        }
         if let Some(name) = imported_name(crossing) {
             imports.push(Declaration::foreign(name.as_str()));
         }
@@ -124,6 +127,30 @@ pub fn define(types: &mut Types<'_>, crossing: &Crossing) -> Result<Definition, 
     adapter(types, crossing).ok_or(Error(crossing.name().clone()))
 }
 
+/// The adapter of an `extern "win64"` export keeps what that convention leaves with the caller, and
+/// calls this, which does the rest.
+#[partial]
+pub fn define_body(
+    types: &mut Types<'_>,
+    crossing: &Crossing,
+) -> Result<Option<Definition>, Error> {
+    if !has_body(crossing) {
+        return Ok(None);
+    }
+    match body(types, crossing) {
+        Some(definition) => Ok(Some(definition)),
+        None => Err(Error(crossing.name().clone())),
+    }
+}
+
+#[partial]
+fn body(types: &mut Types<'_>, crossing: &Crossing) -> Option<Definition> {
+    let plan = Plan::new(types, crossing)?;
+    let code = code::entry(&plan, crossing.function())?;
+    let name = body_name(crossing);
+    Some(Definition::new(Declaration::foreign(name.as_str()), Contents::Code(code)))
+}
+
 #[partial]
 fn adapter(types: &mut Types<'_>, crossing: &Crossing) -> Option<Definition> {
     let plan = Plan::new(types, crossing)?;
@@ -132,11 +159,27 @@ fn adapter(types: &mut Types<'_>, crossing: &Crossing) -> Option<Definition> {
             code::call(&plan, Some(foreign_id(crossing.symbol()?.as_str())))?
         }
         Role::CallOfPointer => code::call(&plan, None)?,
+        Role::Entry if has_body(crossing) => code::shim(body_id(crossing))?,
         Role::Entry | Role::ThreadEnd => code::entry(&plan, crossing.function())?,
     };
 
     let name = foreign::adapter_name(crossing.name().as_str());
     Some(Definition::new(Declaration::foreign(name.as_str()), Contents::Code(code)))
+}
+
+/// Whether foreign code calls the function by Microsoft's convention.
+fn has_body(crossing: &Crossing) -> bool {
+    matches!(crossing.role(), Role::Entry) && matches!(crossing.abi(), Abi::Win64)
+}
+
+fn body_name(crossing: &Crossing) -> Name {
+    let mut name = String::from(foreign::adapter_name(crossing.name().as_str()).as_str());
+    name.push_str("-body");
+    Name::from_string(name)
+}
+
+fn body_id(crossing: &Crossing) -> ItemId {
+    foreign_id(body_name(crossing).as_str())
 }
 
 fn adapter_id(crossing: &Crossing) -> ItemId {

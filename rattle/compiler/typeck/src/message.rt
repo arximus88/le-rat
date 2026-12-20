@@ -378,6 +378,15 @@ impl Names<'_> {
                     ),
                     None => vec![text(FLAW)],
                 },
+            Head::Named(id) if self.items.lang(LangItem::Win64Fn) == Some(id) =>
+                match parts.first() {
+                    Some(&signature) => self.function(
+                        signature,
+                        "extern \"win64\" fn(",
+                        self.inference.children(signature),
+                    ),
+                    None => vec![text(FLAW)],
+                },
             Head::Named(id)
                 if self.items.lang(LangItem::PinRef) == Some(id)
                     && let Some(&reference) = parts.first() => self.pinned(reference),

@@ -132,6 +132,28 @@ fn a_large_arena_is_filled_again_after_a_reset() {
     }
 }
 
+/// What a reset gives back reads as zero on every system, as a cell that a past task wrote must not serve a new one.
+#[cfg(not(miri))]
+#[test]
+fn what_a_reset_gives_back_reads_as_zero() {
+    const KEPT: usize = 1 << 24;
+    const USED: usize = 1 << 25;
+    // SAFETY: no node is read after the reset that follows it.
+    let (mut a, mut c) = unsafe { reserve(false, USED) };
+    for _ in 0..2 {
+        make_room(&mut a, USED);
+        // SAFETY: base..base + USED is mapped, and no node lies in it.
+        unsafe { std::ptr::write_bytes(a.base as *mut u8, 0xA5, USED) };
+        a.next = a.base + USED;
+        reset(&mut a, &mut c, USED);
+        make_room(&mut a, USED);
+        // SAFETY: the same.
+        let past =
+            unsafe { std::slice::from_raw_parts((a.base + KEPT) as *const u64, (USED - KEPT) / 8) };
+        assert!(past.iter().all(|&w| w == 0));
+    }
+}
+
 #[cfg(all(windows, not(miri)))]
 #[test]
 fn steps_are_taken_and_given_back_all_or_none() {

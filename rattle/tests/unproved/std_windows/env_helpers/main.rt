@@ -1,0 +1,249 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Runs the plain code of `std::os::windows::env`: the command line's rules (against the C runtime's answers for 54
+//! command lines, `table.rt`), the cutting of the environment block, the comparing of names, the laying out of the
+//! strings that `std::env` reads, and the mask of `sched_getaffinity`. The test script copies the real files to
+//! `os/windows/` (see `os/windows.rt` for what the program gives them in place of Windows). It returns the number of
+//! the first check that fails, and 0 if all pass: 1 to 54 are the command lines, the others are below (124 to 131:
+//! the sizes of the buffers; 132 to 139: the name of an entry, and a null buffer).
+
+mod os;
+mod table;
+
+mod vec {
+    pub use std::vec::Vec;
+}
+
+use os::windows::env::environment::{Layout, after_name_in, ascii_names_equal, entries_of, layout, names_equal};
+use os::windows::env::buffers::next_size;
+use os::windows::env::identity::{fill_mask, getpid, mask_bytes, sched_getaffinity};
+use os::windows::env::parse::parse;
+use os::windows::wide::to_wide;
+use std::vec::Vec;
+
+fn units(text: &str) -> Vec<u16> {
+    let mut all = to_wide(text.as_bytes()).unwrap();
+    all.pop();
+    all
+}
+
+fn ones(mask: &[u8]) -> u32 {
+    let mut count = 0;
+    for byte in mask {
+        count += byte.count_ones();
+    }
+    count
+}
+
+fn main() -> u8 {
+    let failed = table::run();
+    if failed != 0 {
+        return failed;
+    }
+
+    // The empty command line gives the program's own path, and no other line does.
+    let path = units("C:\\x\\prog.exe");
+    let only = parse(&[], path.as_slice());
+    if only.len() != 1 || only[0].as_slice() != path.as_slice() {
+        return 101;
+    }
+    // A line of one blank is not empty: its program name is empty (as case 43's leading blanks).
+    let blank = parse(&units(" "), path.as_slice());
+    if blank.len() != 1 || blank[0].len() != 0 {
+        return 102;
+    }
+
+    // The block: entries end with a zero, an empty entry ends the block, a drive entry starts with `=`, an entry may
+    // have no `=` or an empty value, and a lone surrogate becomes U+FFFD.
+    let mut block = units("A=1");
+    block.push(0);
+    for text in ["=C:=C:\\x", "NOEQUALS", "EMPTY=", "ÄÖ=€"] {
+        block.extend(units(text));
+        block.push(0);
+    }
+    block.extend([0x4C, 0x3D, 0xD800, 0x79, 0, 0]);
+    block.extend(units("AFTER=END"));
+    let found = entries_of(block.as_slice());
+    let want: [&[u8]; 6] = [b"A=1", b"=C:=C:\\x", b"NOEQUALS", b"EMPTY=", "ÄÖ=€".as_bytes(), b"L=\xEF\xBF\xBDy"];
+    if found.len() != want.len() {
+        return 103;
+    }
+    let mut at = 0;
+    while at < want.len() {
+        if found[at].as_slice() != want[at] {
+            return 104;
+        }
+        at += 1;
+    }
+    // An empty block, and a block with no final zero.
+    if entries_of(&[]).len() != 0 || entries_of(&[0]).len() != 0 || entries_of(&[0, 0]).len() != 0 {
+        return 105;
+    }
+    if entries_of(&[0x41, 0x3D, 0x31]).len() != 1 {
+        return 106;
+    }
+
+    // Names: case is not looked at, anything else is.
+    if !ascii_names_equal(b"Path", b"PATH") || !ascii_names_equal(b"path", b"pAtH") || !names_equal(b"Path", b"path") {
+        return 107;
+    }
+    if ascii_names_equal(b"PATH", b"PATHS") || ascii_names_equal(b"PATH", b"PATI") || ascii_names_equal(b"[", b"{") {
+        return 108;
+    }
+    // Not ASCII: `Ä` and `ä` are one letter (the system answers; the program's stand-in knows Latin-1), `Ä` and `A`
+    // are not.
+    if !names_equal("ÄÖÜ_ünï".as_bytes(), "äöü_ÜNÏ".as_bytes()) {
+        return 109;
+    }
+    if names_equal("Ä".as_bytes(), b"A") || names_equal("Ä".as_bytes(), "Ä€".as_bytes()) {
+        return 110;
+    }
+    // A name that is not UTF-8 is equal only to the same bytes.
+    if !names_equal(&[0xFF, 0x41], &[0xFF, 0x41]) || names_equal(&[0xFF, 0x41], &[0xFF, 0x61]) {
+        return 111;
+    }
+
+    // The strings that `std::env` reads: each one with its zero, the arguments first.
+    let arguments: Vec<Vec<u8>> = vec![b"a".to_vec(), b"bc".to_vec()];
+    let variables: Vec<Vec<u8>> = vec![b"X=1".to_vec()];
+    let Layout { strings, argument_offsets, variable_offsets } = layout(&arguments, &variables);
+    if strings.as_slice() != b"a\0bc\0X=1\0".as_slice() || argument_offsets.as_slice() != [0usize, 2].as_slice()
+        || variable_offsets.as_slice() != [5usize].as_slice() {
+        return 112;
+    }
+    let none: Vec<Vec<u8>> = Vec::new();
+    let Layout { strings, argument_offsets, variable_offsets } = layout(&none, &none);
+    if strings.len() != 0 || argument_offsets.len() != 0 || variable_offsets.len() != 0 {
+        return 113;
+    }
+
+    // The process id is what Windows says.
+    if unsafe { getpid() } != 4242 {
+        return 114;
+    }
+
+    // The mask. 16 processors and an affinity of 3 (`start /affinity 3`): two bits, one 8-byte word.
+    let mut mask = [0xFFu8; 1024];
+    if fill_mask(&mut mask, 16, Some(3)) != 8 || ones(&mask[..8]) != 2 || mask[0] != 3 || mask[8] != 0xFF {
+        return 115;
+    }
+    // No mask from Windows: every processor.
+    let mut mask = [0xFFu8; 1024];
+    if fill_mask(&mut mask, 16, None) != 8 || ones(&mask[..8]) != 16 || mask[0] != 0xFF || mask[1] != 0xFF
+        || mask[2] != 0 || mask[8] != 0xFF {
+        return 116;
+    }
+    // More than 64 processors (two groups): the process's mask is of one group, so it is not used; all of them are set,
+    // in whole words, and the bytes after them are untouched.
+    let mut mask = [0xAAu8; 1024];
+    if fill_mask(&mut mask, 100, Some(3)) != 16 || ones(&mask[..16]) != 100 || mask[16] != 0xAA {
+        return 117;
+    }
+    // Exactly 64 uses the mask; 65 does not.
+    let mut mask = [0u8; 1024];
+    if fill_mask(&mut mask, 64, Some(0x8000_0000_0000_0001)) != 8 || ones(&mask) != 2 || mask[7] != 0x80 {
+        return 118;
+    }
+    let mut mask = [0u8; 1024];
+    if fill_mask(&mut mask, 65, Some(1)) != 16 || ones(&mask) != 65 {
+        return 119;
+    }
+    // A buffer that is too small is `EINVAL` (22), the way Linux refuses; one that is just big enough works.
+    let mut small = [0u8; 7];
+    if fill_mask(&mut small, 16, Some(3)) != -22 || small[0] != 0 {
+        return 120;
+    }
+    let mut exact = [0xFFu8; 8];
+    if fill_mask(&mut exact, 64, None) != 8 || ones(&exact) != 64 {
+        return 121;
+    }
+    // The widest machine Windows has (4,096 processors would be 512 bytes) fits the 1,024 bytes that `std` passes.
+    let mut wide = [0u8; 1024];
+    if fill_mask(&mut wide, 4096, None) != 512 || ones(&wide) != 4096 {
+        return 122;
+    }
+    if mask_bytes(1) != 8 || mask_bytes(64) != 8 || mask_bytes(65) != 16 || mask_bytes(0) != 0 {
+        return 123;
+    }
+    // The loops that grow a buffer (`GetTempPathW`, `GetModuleFileNameW`) end. The size asked for is followed when it
+    // is
+    // bigger (262 for a path of 260 characters and a buffer of 261, measured); no word, or one that is not bigger,
+    // doubles, up to the limit; at the limit, or for a request over it, there is no next size.
+    if next_size(261, 262).unwrap() != 262 || next_size(100, 102).unwrap() != 102 {
+        return 124;
+    }
+    if next_size(261, 0).unwrap() != 522 || next_size(260, 0).unwrap() != 520 {
+        return 125;
+    }
+    // An answer that is the size itself, or smaller, would repeat the call for ever if it were followed.
+    if next_size(261, 261).unwrap() != 522 || next_size(261, 5).unwrap() != 522 {
+        return 126;
+    }
+    if next_size(40000, 0).unwrap() != 65536 || next_size(65535, 0).unwrap() != 65536
+        || next_size(65535, 65536).unwrap() != 65536 {
+        return 127;
+    }
+    if next_size(65536, 0).is_some() || next_size(65536, 65537).is_some() || next_size(100, 65537).is_some()
+        || next_size(100, 4_000_000_000).is_some() {
+        return 128;
+    }
+    // A call that always answers the size it was given, or one more than it, or nothing, ends in a bounded number of
+    // rounds.
+    let mut mode = 0;
+    while mode < 3 {
+        let mut size: usize = 261;
+        let mut rounds = 0;
+        loop {
+            let wanted = if mode == 0 { size } else if mode == 1 { size + 1 } else { 0 };
+            match next_size(size, wanted) {
+                Some(bigger) => {
+                    if bigger <= size {
+                        return 129;
+                    }
+                    size = bigger;
+                }
+                None => break,
+            }
+            rounds += 1;
+            if rounds > 70000 {
+                return 130;
+            }
+        }
+        if size != 65536 {
+            return 131;
+        }
+        mode += 1;
+    }
+    // The name of an entry is what comes before the first `=` after its first byte: `A=B` finds nothing in `A=B=c`
+    // (Linux's rule walks the name along the entry and would find `c`), and `=C:` finds a value in `=C:=C:\x`.
+    if after_name_in(b"A", b"A=B=c") != Some(&b"B=c"[..]) {
+        return 132;
+    }
+    if after_name_in(b"A=B", b"A=B=c").is_some() || after_name_in(b"A=B", b"A=B").is_some() {
+        return 133;
+    }
+    if after_name_in(b"=C:", b"=C:=C:\\x") != Some(&b"C:\\x"[..]) || after_name_in(b"", b"=C:=C:\\x").is_some() {
+        return 134;
+    }
+    if after_name_in(b"path", b"PATH=x") != Some(&b"x"[..]) || after_name_in(b"PAT", b"PATH=x").is_some() {
+        return 135;
+    }
+    // No `=` after the first byte: no variable.
+    if after_name_in(b"A", b"A").is_some() || after_name_in(b"=", b"=").is_some()
+        || after_name_in(b"A", b"").is_some() {
+        return 136;
+    }
+    if after_name_in(b"A", b"A=").map(|value| value.len()) != Some(0) {
+        return 137;
+    }
+    // A null buffer is `EFAULT` (14), before anything else is looked at; a real one still works.
+    if unsafe { sched_getaffinity(0, 8, core::ptr::null_mut()) } != -14 {
+        return 138;
+    }
+    let mut mask = [0u8; 8];
+    if unsafe { sched_getaffinity(0, 8, mask.as_mut_ptr()) } != 8 || mask[0] == 0 {
+        return 139;
+    }
+    0
+}

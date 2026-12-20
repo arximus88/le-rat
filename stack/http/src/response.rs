@@ -10,10 +10,21 @@
 //! and 304 no `Content-Length`; a streamed response (`streaming`) has no
 //! `Content-Length` but `Transfer-Encoding: chunked`, or nothing after
 //! `until_close`, which the server uses for HTTP/1.0 (RFC 9112 section 6.1,
-//! 7.1); `chunk` never writes an empty chunk, which would end the body.
+//! 7.1); a streamed response of known length (`streaming_sized`) has that
+//! `Content-Length` and no chunks, also for `HEAD` and HTTP/1.0, and is
+//! never chunked or cut by `until_close`; `with_headers` changes the headers
+//! and nothing else, so the framing a response was built with stays;
+//! `chunk` never writes an empty chunk, which would end the body. A `101`
+//! may carry a `Takeover` (`switching`): what serves the connection after
+//! the head, run at most once however often the response is cloned.
 
 use std::io;
+use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
+
+/// What serves a connection once a `101` is written: the socket, and the
+/// bytes the server had read past the request (the first frames, say).
+pub type Takeover = Box<dyn FnOnce(TcpStream, Vec<u8>) + Send>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Response {
@@ -24,7 +35,29 @@ pub struct Response {
     pieces: Option<Pieces>,
     /// A streamed body is written chunked, not until the connection closes.
     chunked: bool,
+    /// The length of a streamed body that is known beforehand.
+    length: Option<u64>,
+    /// What takes over the connection after a `101`.
+    takeover: Option<Taker>,
 }
+
+/// A `Takeover` that clones of a response share, and only one runs.
+#[derive(Clone)]
+struct Taker(Arc<Mutex<Option<Takeover>>>);
+
+impl std::fmt::Debug for Taker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Taker")
+    }
+}
+
+impl PartialEq for Taker {
+    fn eq(&self, other: &Taker) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Taker {}
 
 /// What a streamed handler produces: pieces of the body, or the error that
 /// cuts it. Clones of a response share one source, which is read once.
@@ -67,7 +100,7 @@ pub struct BadHeader(pub String);
 
 impl Response {
     pub fn new(status: u16) -> Response {
-        Response { status, headers: Vec::new(), body: Vec::new(), pieces: None, chunked: true }
+        Response { status, headers: Vec::new(), body: Vec::new(), pieces: None, chunked: true, length: None, takeover: None }
     }
 
     /// A response whose body is `pieces`, sent as they come and never held
@@ -78,6 +111,60 @@ impl Response {
         let mut response = Response::new(status);
         response.pieces = Some(Pieces(Arc::new(Mutex::new(Box::new(pieces)))));
         response
+    }
+
+    /// Like `streaming`, for a body whose length is known (a file): the head
+    /// has `Content-Length: length` and the pieces are written as they are, no
+    /// chunks. The server sends exactly `length` bytes: a source that ends
+    /// early or runs past it cuts the body and closes the connection, so the
+    /// client sees a short or a refused body, never a wrong one that looks whole.
+    pub fn streaming_sized(
+        status: u16,
+        length: u64,
+        pieces: impl Iterator<Item = io::Result<Vec<u8>>> + Send + 'static,
+    ) -> Response {
+        let mut response = Response::streaming(status, pieces);
+        response.chunked = false;
+        response.length = Some(length);
+        response
+    }
+
+    /// A `101` whose connection `then` serves once the head is written,
+    /// on the connection's own thread, with the bytes read past the request
+    /// (RFC 9110 section 15.2.2). The server closes the connection when
+    /// `then` returns. A server that cannot hand over its connection
+    /// answers 501 instead; any other status keeps no takeover.
+    pub fn switching(mut self, then: impl FnOnce(TcpStream, Vec<u8>) + Send + 'static) -> Response {
+        if self.status == 101 {
+            self.takeover = Some(Taker(Arc::new(Mutex::new(Some(Box::new(then))))));
+        }
+        self
+    }
+
+    /// This response with the takeover of `source`, shared with it (only one
+    /// of the two runs). For a layer that builds a response again from
+    /// another and must not lose what serves the connection.
+    pub fn with_takeover_of(mut self, source: &Response) -> Response {
+        if self.status == 101 {
+            self.takeover = source.takeover.clone();
+        }
+        self
+    }
+
+    /// Whether this is a `101` with a takeover.
+    pub fn is_switching(&self) -> bool {
+        self.takeover.is_some()
+    }
+
+    /// The takeover, taken: None the second time, and for a response that
+    /// has none.
+    pub fn take_over(&self) -> Option<Takeover> {
+        self.takeover.as_ref()?.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take()
+    }
+
+    /// The length promised by `streaming_sized`.
+    pub fn promised_length(&self) -> Option<u64> {
+        self.length
     }
 
     pub fn is_streamed(&self) -> bool {
@@ -130,6 +217,15 @@ impl Response {
         Ok(self)
     }
 
+    /// This response with `headers` in place of its own, each refused as
+    /// `header` refuses it. Status, body or pieces, framing (chunks, a
+    /// promised length, `until_close`) and takeover are kept: for a layer
+    /// that must remove a header, which `header` cannot.
+    pub fn with_headers(mut self, headers: Vec<(String, String)>) -> Result<Response, BadHeader> {
+        self.headers = Vec::new();
+        headers.into_iter().try_fold(self, |response, (name, value)| response.header(&name, &value))
+    }
+
     pub fn headers(&self) -> &[(String, String)] {
         &self.headers
     }
@@ -152,7 +248,9 @@ impl Response {
             out.push_str(&format!("{name}: {value}\r\n"));
         }
         if !bodyless && self.pieces.is_some() {
-            if self.chunked {
+            if let Some(length) = self.length {
+                out.push_str(&format!("Content-Length: {length}\r\n"));
+            } else if self.chunked {
                 out.push_str("Transfer-Encoding: chunked\r\n");
             }
         } else if !bodyless {
@@ -173,12 +271,15 @@ pub fn reason(status: u16) -> &'static str {
         200 => "OK",
         201 => "Created",
         204 => "No Content",
+        206 => "Partial Content",
         301 => "Moved Permanently",
         304 => "Not Modified",
         400 => "Bad Request",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        412 => "Precondition Failed",
         413 => "Content Too Large",
+        416 => "Range Not Satisfiable",
         431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",
         501 => "Not Implemented",

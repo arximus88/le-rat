@@ -86,7 +86,12 @@ impl Consumer<'_> {
         let texts = scratch.join("a/b/c/texts");
         copy_texts(&folder, &texts);
         for link in ["antt", "a/b/c/antt"] {
+            #[cfg(unix)]
             std::os::unix::fs::symlink(&antt, scratch.join(link)).expect("a link to this tree");
+            // (needs the right to make links)
+            #[cfg(windows)]
+            std::os::windows::fs::symlink_dir(&antt, scratch.join(link))
+                .expect("a link to this tree");
         }
         let out = Command::new(super::antt_program())
             .env("ANTT_CACHE_DIR", scratch.join("cache"))

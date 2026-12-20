@@ -724,7 +724,7 @@ fn the_fixtures_pinned_not_structural() {
     );
     assert_eq!(
         (descends.len(), not_read.len()),
-        (37, 0),
+        (38, 0),
         "{moved}: {descends:?} {not_read:?}"
     );
 }

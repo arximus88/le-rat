@@ -552,7 +552,7 @@ impl Checker<'_> {
     }
 
     /// C's pointer to a function is the address of the constant `((), function)`, until the link.
-    pub(crate) fn extern_pointer(&mut self, span: Span, function: Expr) -> Expr
+    pub(crate) fn extern_pointer(&mut self, span: Span, function: Expr, is_win64: bool) -> Expr
         requires { HasExpr self.old.cx function }
         ensures { Builds self.old.cx self.new.cx result }
     {
@@ -572,7 +572,17 @@ impl Checker<'_> {
         let ty = self.cx.make(Head::Named(pointer), &[], &[signature]);
         let callee = Callee::Item(new, self.cx.add_types(&[signature]));
         let operands = self.cx.add_exprs(&[constant, marker]);
-        self.cx.add(ExprKind::Call(callee, operands), ty, span)
+        let call = self.cx.add(ExprKind::Call(callee, operands), ty, span);
+        if !is_win64 {
+            return call;
+        }
+
+        // A `Win64Fn` holds the same value, and the compiler calls it with Microsoft's convention.
+        let Some(win64) = self.cx.lang(LangItem::Win64Fn) else {
+            return self.reject(span, Error::MissingLangItem);
+        };
+        let wrapped = self.cx.make(Head::Named(win64), &[], &[signature]);
+        self.construct(span, wrapped, 0, &[(0, call)])
     }
 
     /// `&((), value)`, promoted.

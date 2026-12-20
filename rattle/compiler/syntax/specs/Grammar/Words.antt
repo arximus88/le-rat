@@ -59,7 +59,10 @@ abbrev pub antt : Rule Text
 antt = is joined · braced λ input. antt_len (front input)
 
 abbrev pub hints : (is_closure : Bool) → Rule Input
-hints is_closure = pieces (hints_len is_closure)
+hints is_closure = pieces (hints_len is_closure false)
+
+abbrev pub inner_hints : Rule Input
+inner_hints = pieces (hints_len false true)
 
 abbrev pub hinted : {A : Type 0} → Rule A → Rule A
 hinted rule = when (next "#") (hints false >>= λ _. rule) ∣ rule

@@ -59,3 +59,20 @@ class MergeResult(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CoreSelfMerge(unittest.TestCase):
+    CO = ("* @o\n/docs/\n/stack/\n/antt/kernels/ @o @openrattleorg/core-maintainers\n"
+          "/antt/kernels/build.rs @o\n/.github/ @o\n/tools/ @o\n")
+
+    def test_core_and_open_paths_are_the_core_maintainers_to_merge(self):
+        self.assertEqual(T.owner_only(["antt/kernels/a.rs", "stack/x.rs", "docs/a.md"], self.CO), [])
+
+    def test_the_owners_paths_stay_the_owners(self):
+        files = [".github/workflows/a.yml", "tools/x.py", "README.md", "antt/kernels/build.rs", "antt/kernels/b.rs"]
+        self.assertEqual(T.owner_only(files, self.CO), files[:4])
+
+    def test_the_core_list_is_read_from_maintainers(self):
+        self.assertEqual(T.core_maintainers("x\nCore maintainers: @AlxcBTW @Bo\ny\n"), {"alxcbtw", "bo"})
+        self.assertEqual(T.core_maintainers("nothing\n"), set())
+        self.assertIn("alxcbtw", T.core_maintainers())

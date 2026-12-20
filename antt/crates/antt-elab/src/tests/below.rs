@@ -115,7 +115,7 @@ fn all_admitted(c: &LibraryChecked) -> bool {
         .all(|r| r.stopped.is_none() && r.decls.iter().all(|d| d.status == Status::Admitted))
 }
 
-/// All that lies in `dir`: each file's and folder's path, bytes and date of last change; of a link, where it points. (A
+/// All that lies in `dir`: each file's and folder's path, bytes and date of last change (a folder's, not on Windows); of a link, where it points. (A
 /// directory that is not there holds nothing.)
 pub(super) fn holds(dir: &Path) -> Vec<(PathBuf, Vec<u8>, std::time::SystemTime)> {
     let (mut all, mut folders) = (Vec::new(), vec![dir.to_path_buf()]);
@@ -131,7 +131,12 @@ pub(super) fn holds(dir: &Path) -> Vec<(PathBuf, Vec<u8>, std::time::SystemTime)
             } else {
                 std::fs::read(&path).expect("read")
             };
-            all.push((path, bytes, meta.modified().expect("a date")));
+            // (NTFS brings a folder's date up to date late, some time after a file is made in it: on Windows only the entries tell that something was written into a folder)
+            let date = match cfg!(windows) && meta.is_dir() {
+                true => std::time::UNIX_EPOCH,
+                false => meta.modified().expect("a date"),
+            };
+            all.push((path, bytes, date));
         }
     }
     all.sort();
@@ -227,6 +232,10 @@ fn a_module_is_taken_only_from_a_directory_that_holds_its_name() {
 
 /// The built-in modules are loaded from the first directory that may hold `Prim` and has their file. A damaged file costs only its time, and none is written.
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "a test program is linked without /Brepro there, so it has no build id and no cache keeps the built-in modules"
+)]
 fn a_directory_that_may_hold_prim_lends_the_built_in_modules() {
     let room = Room::new("built-in");
     let texts = [("A", A), ("B", B)];
@@ -595,43 +604,60 @@ fn a_directory_below_that_does_not_lie_apart_from_the_cache_is_refused() {
     let texts = [("A", A), ("B", B)];
     let x = filled(&room, "x", &texts);
     let link = room.dir("link-to-x");
-    std::os::unix::fs::symlink(&x, &link).expect("a link");
+    // (where Windows will not make links, the cases that need one are left out, and the others run)
+    let mut links = crate::tests::try_link(&x, &link);
     // (a cache whose folder `records` is a link to `x`; a directory whose folder `long` is one)
     let (linked, links_back) = (room.dir("linked"), room.dir("links-back"));
     for (dir, folder) in [(&linked, "records"), (&links_back, "long")] {
         std::fs::create_dir_all(dir).expect("a folder");
-        std::os::unix::fs::symlink(&x, dir.join(folder)).expect("a link");
+        links &= crate::tests::try_link(&x, dir.join(folder));
     }
     let before = holds(&room.0);
     // (`A` is edited, so that a session that went on would have something to save)
     let edited = format!("{A}\nhelper : N\nhelper = z\n");
     let texts = [("A", &edited[..]), ("B", B)];
-    for (tag, own, below) in [
-        ("the same", x.clone(), x.clone()),
-        ("by a link", x.clone(), link.clone()),
-        ("the cache by a link", link.clone(), x.clone()),
-        ("by dots", x.clone(), x.join("long").join("..")),
-        ("inside", x.clone(), x.join("long")),
+    for (tag, own, below, needs_a_link) in [
+        ("the same", x.clone(), x.clone(), false),
+        ("by a link", x.clone(), link.clone(), true),
+        ("the cache by a link", link.clone(), x.clone(), true),
+        ("by dots", x.clone(), x.join("long").join(".."), false),
+        ("inside", x.clone(), x.join("long"), false),
         (
             "inside, and not there yet",
             x.clone(),
             x.join("not").join("there"),
+            false,
         ),
-        ("a folder of the cache is a link", linked.clone(), x.clone()),
-        ("a folder below is a link", x.clone(), links_back.clone()),
+        (
+            "a folder of the cache is a link",
+            linked.clone(),
+            x.clone(),
+            true,
+        ),
+        (
+            "a folder below is a link",
+            x.clone(),
+            links_back.clone(),
+            true,
+        ),
         (
             "by dots through what is not there",
             x.clone(),
             room.dir("no").join("..").join("x"),
+            false,
         ),
-        ("records", x.clone(), x.join("records")),
-        ("holds it", x.join("own"), x.clone()),
+        ("records", x.clone(), x.join("records"), false),
+        ("holds it", x.join("own"), x.clone(), false),
         (
             "holds it, by a link",
             link.join("deep").join("own"),
             x.clone(),
+            true,
         ),
     ] {
+        if needs_a_link && !links {
+            continue;
+        }
         let list = vec![all_of(room.dir("elsewhere")), all_of(below)];
         match try_check(&texts, Some(own), list, |o| o) {
             Err(SessionRefused::NotApart(said)) => {
@@ -647,10 +673,10 @@ fn a_directory_below_that_does_not_lie_apart_from_the_cache_is_refused() {
     // a link that leads nowhere, on the path of a folder that is read or written: what the session made there would lie
     // where the link points, which may be the other's folder. It cannot be told, so that is refused too
     let (to_be, dangling) = (room.dir("to-be-made"), room.dir("dangling"));
-    std::os::unix::fs::symlink(&to_be, &dangling).expect("a link");
+    links &= crate::tests::try_link(&to_be, &dangling);
     let half = room.dir("half");
     std::fs::create_dir_all(&half).expect("a folder");
-    std::os::unix::fs::symlink(to_be.join("long"), half.join("long")).expect("a link");
+    links &= crate::tests::try_link(to_be.join("long"), half.join("long"));
     let before = holds(&room.0);
     for (tag, own, below) in [
         (
@@ -661,7 +687,10 @@ fn a_directory_below_that_does_not_lie_apart_from_the_cache_is_refused() {
         ("its long does", to_be.clone(), half.clone()),
         ("the cache leads nowhere", dangling.clone(), x.clone()),
         ("the cache's long does", half.clone(), x.clone()),
-    ] {
+    ]
+    .into_iter()
+    .filter(|_| links)
+    {
         match try_check(&texts, Some(own), vec![all_of(below)], |o| o) {
             Err(SessionRefused::NotApart(said)) => {
                 assert!(said.contains("leads nowhere"), "{tag}: {said}");

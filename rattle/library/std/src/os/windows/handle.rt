@@ -1,0 +1,45 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Handles, and the `u32` descriptors that `std` passes in their place.
+//!
+//! `std` holds a file as a `u32`, and means 0, 1 and 2 by the three standard streams (`io::STANDARD_INPUT` and so
+//! on). A Windows `HANDLE` is a pointer-sized number, but Microsoft says that the 64-bit Windows uses 32-bit
+//! handles, so that only the low 32 bits count and it is safe to truncate or sign-extend one
+//! (`win32/winprog64/interprocess-communication`). So the layer needs no table of descriptors:
+//!
+//! - 0, 1 and 2 are `GetStdHandle(STD_INPUT_HANDLE)`, `STD_OUTPUT_HANDLE` and `STD_ERROR_HANDLE`;
+//! - any other descriptor is the handle itself, sign-extended.
+//!
+//! That is sound while no handle that Windows gives is 0, 1 or 2. Kernel handles are multiples of 4, which
+//! `check.py` in `windows-sdk/` tests on the Windows machine (it is the one fact here that is not in a Microsoft page).
+//! A socket is a descriptor too (`SOCKET` is a kernel handle), and the code that owns sockets knows which of its
+//! descriptors it made, since `std` only reaches them through `socket`-family calls.
+
+use crate::os::windows::consts::{INVALID_HANDLE_VALUE, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
+use crate::os::windows::kernel32::GetStdHandle;
+use crate::os::windows::types::Handle;
+
+/// The handle behind a descriptor. It may be 0 (no such standard stream) or `INVALID_HANDLE_VALUE`: a call on
+/// either fails, and the caller turns that into `EBADF`.
+#[partial]
+#[unconfined]
+pub fn handle_of(descriptor: u32) -> Handle {
+    match descriptor {
+        0 => GetStdHandle(STD_INPUT_HANDLE),
+        1 => GetStdHandle(STD_OUTPUT_HANDLE),
+        2 => GetStdHandle(STD_ERROR_HANDLE),
+        _ => (descriptor.cast_signed() as isize).cast_unsigned(),
+    }
+}
+
+/// The descriptor for a handle that Windows gave. The caller has already tested it against 0 and
+/// `INVALID_HANDLE_VALUE`.
+pub fn descriptor_of(handle: Handle) -> u32 {
+    handle as u32
+}
+
+/// Whether a handle answer of `CreateFileW` and its kind says the call failed.
+pub fn is_invalid(handle: Handle) -> bool {
+    handle == INVALID_HANDLE_VALUE
+}

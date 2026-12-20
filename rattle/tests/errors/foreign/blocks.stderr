@@ -1,10 +1,10 @@
-error: what an `extern "C"` or `extern "Rattle"` block declares is assumed, so it must be `unsafe`
+error: what an `extern "C"`, `extern "win64"` or `extern "Rattle"` block declares is assumed, so it must be `unsafe`
  --> blocks.rt:4:8
   |
 4 | extern "C" {}
   |        ^^^
 
-error: not supported yet: ABIs other than "C", "Rattle" and "Rust"
+error: not supported yet: ABIs other than "C", "win64", "Rattle" and "Rust"
  --> blocks.rt:6:15
   |
 6 | unsafe extern "system" {}

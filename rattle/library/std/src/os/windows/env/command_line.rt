@@ -1,0 +1,83 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The command line: `GetCommandLineW`, and the rules that cut it into arguments.
+//!
+//! Windows gives a program one string, and the program cuts it up. The rules are Microsoft's "Parsing C
+//! command-line arguments" (learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments), which is
+//! what the C runtime does for `main` and `wmain`. The parser, `parse.rt`, follows the one in Rust's standard
+//! library (Rust 1.94.1, `library/std/src/sys/args/windows.rs`), which its authors tested against the C runtime. It
+//! is not `CommandLineToArgvW`: that is in `shell32.dll` (a process that loads it registers as a GUI program), and
+//! it follows older rules (the table in `rattle/tests/unproved/std_windows/` shows where they differ).
+//!
+//! The rules, as the code has them:
+//! * The first argument (the program's name) is cut by quotes only. A quote toggles "in quotes", there is no
+//!   escape, a space or tab outside quotes ends it, and the quotes are dropped.
+//! * Space and tab outside quotes end an argument. Several in a row are one separator.
+//! * A run of `n` backslashes before a quote gives `n / 2` backslashes. If `n` is odd, the quote is then literal.
+//!   Backslashes that no quote follows are literal.
+//! * Inside quotes, two quotes in a row give one literal quote and stay inside the quotes.
+//! * A quote outside quotes that no backslash escapes starts "in quotes".
+//! * If the line ends inside quotes, the argument so far is the last one, even if it is empty.
+//! * An empty line gives one argument, the program's own path (`GetModuleFileNameW`).
+//!
+//! Text is UTF-16 here. `arguments` returns UTF-16 units and `inputs` turns them into UTF-8: a lone surrogate
+//! becomes U+FFFD there since `std::env::args` has no way to fail.
+
+use crate::vec::Vec;
+use crate::os::windows::env::buffers::next_size;
+use crate::os::windows::kernel32::{GetCommandLineW, GetModuleFileNameW};
+use crate::os::windows::wide::length_of;
+
+pub use crate::os::windows::env::parse::parse;
+
+/// The path of the program's file, without a zero: `GetModuleFileNameW` with a null module.
+/// Page: win32/api/libloaderapi/nf-libloaderapi-getmodulefilenamew. It cuts a long path to the size and still
+/// succeeds (with `ERROR_INSUFFICIENT_BUFFER` as the last error), so the buffer doubles until the length it
+/// reports is below its size (`buffers::next_size`). The longest path is 32,767 units, so the doubling stops at
+/// 65,536 and gives what it has, without the zero. Measured: a program in a path of 378 units (started through
+/// `\\?\`) gives 382 with a buffer of 400, and the buffer's size with a buffer of 261.
+#[partial]
+#[unconfined]
+pub fn program_path() -> Vec<u16> {
+    let mut size: usize = 260;
+    loop {
+        let mut buffer: Vec<u16> = Vec::with_capacity(size);
+        let mut index = 0;
+        while index < size {
+            buffer.push(0);
+            index += 1;
+        }
+        let length = unsafe { GetModuleFileNameW(0, buffer.as_mut_slice().as_mut_ptr(), size as u32) } as usize;
+        if length < size {
+            buffer.truncate(length);
+            return buffer;
+        }
+        // A cut text: `length` is `size`, and the last unit is the zero.
+        match next_size(size, 0) {
+            Some(bigger) => size = bigger,
+            None => {
+                buffer.truncate(size - 1);
+                return buffer;
+            }
+        }
+    }
+}
+
+/// The program's arguments, as UTF-16, cut by the rules above from what `GetCommandLineW` gives. Page:
+/// win32/api/processenv/nf-processenv-getcommandlinew (the system owns the string: it is not freed or changed).
+#[partial]
+#[unconfined]
+pub fn arguments() -> Vec<Vec<u16>> {
+    let start = unsafe { GetCommandLineW() };
+    let units: &[u16] = if start.is_null() {
+        &[]
+    } else {
+        unsafe { core::slice::from_raw_parts(start, length_of(start)) }
+    };
+    if units.len() == 0 {
+        let exe = program_path();
+        return parse(units, exe.as_slice());
+    }
+    parse(units, &[])
+}

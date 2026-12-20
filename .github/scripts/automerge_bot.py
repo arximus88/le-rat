@@ -175,8 +175,10 @@ def head_checks(sha):
 
 def main_red():
     """True unless the newest finished push run of antt.yml on main passed ci-ok."""
-    runs = gh(f"repos/{REPO}/actions/workflows/antt.yml/runs?branch=main&event=push&status=completed&per_page=50")
-    return G.main_red((runs or {}).get("workflow_runs", []), REPO,
+    runs = G.main_runs(lambda page: (gh(
+        f"repos/{REPO}/actions/workflows/antt.yml/runs?branch=main&event=push&status=completed"
+        f"&per_page=100&page={page}") or {}).get("workflow_runs", []), REPO)
+    return G.main_red(runs, REPO,
                       lambda run_id: (gh(f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100") or {}).get("jobs", []))
 
 

@@ -1,0 +1,5 @@
+data N : Type 0 where
+  z : N
+
+f : N → N
+f = λ "Path". (the (Path N z z) (⟨_⟩ z)) @ 0

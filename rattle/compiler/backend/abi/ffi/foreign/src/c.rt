@@ -218,7 +218,7 @@ impl<'a> Type<'a> {
 
 fn named_form(item: &Item) -> Form<'_> {
     match item.lang() {
-        Some(LangItem::NonNull | LangItem::ExternFn) => Form::NeverNull,
+        Some(LangItem::NonNull | LangItem::ExternFn | LangItem::Win64Fn) => Form::NeverNull,
         Some(LangItem::Option) => Form::Option,
         Some(LangItem::RefSlice | LangItem::MutSlice) => Form::Slice,
         Some(LangItem::UnsafeCell) => Form::Container,

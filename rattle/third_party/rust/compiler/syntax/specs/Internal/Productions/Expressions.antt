@@ -256,7 +256,7 @@ abbrev pub statements : Rule
 statements = statements_up_to MAX_FILE_BYTES
 
 abbrev pub open_block : Rule
-open_block = at_block ⇒ skip ∣ fail
+open_block = at_block ⇒ (skip >> (at Pound and second_is Bang ⇒ skip_hints false true ∣ nothing)) ∣ fail
 
 unfoldable pub block : Rule
 block = node Form.Block (open_block >> statements >> expect CloseBrace)
@@ -271,7 +271,10 @@ closure structs =
     node Form.Closure (optional_token Move >> closure_parameter_list >> closure_body structs)
 
 abbrev pub hinted_closure : (structs : Bool) → Rule
-hinted_closure structs = skip_hints true >> (at Or or at OrOr or at Move ⇒ closure structs ∣ fail)
+hinted_closure structs = skip_hints true false >> (
+    at Async and closure_is_second ⇒ node Form.AsyncClosure (skip >> closure structs)
+    ∣ at Or or at OrOr or at Move ⇒ closure structs
+    ∣ fail)
 
 unfoldable pub keyword_expression : (structs : Bool) → Rule
 keyword_expression structs =

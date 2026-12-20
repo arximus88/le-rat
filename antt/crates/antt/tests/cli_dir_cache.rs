@@ -1734,9 +1734,15 @@ fn stale_temporaries_in_the_cache_are_swept_when_a_directory_check_starts() {
     let cold = run();
     assert!(!cold.contains("stale temporary"), "{cold}");
     // a pid that is gone: a finished child's
-    let mut gone = Command::new("true").spawn().expect("true runs");
+    // (a program that every platform has: `true` is no program on Windows)
+    let mut gone = Command::new(common::antt_program())
+        .arg("--help")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("antt runs");
     let dead_pid = gone.id();
-    gone.wait().expect("true ends");
+    gone.wait().expect("antt ends");
     let live_pid = std::process::id();
     let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
     let plant = |name: String, age_it: bool| {

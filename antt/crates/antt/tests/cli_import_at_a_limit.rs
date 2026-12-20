@@ -52,8 +52,8 @@ fn antt(
     let _ = std::fs::remove_dir_all(&dir);
     (
         out.status.code(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-        String::from_utf8_lossy(&out.stderr).into_owned(),
+        common::said(&out.stdout),
+        common::said(&out.stderr),
     )
 }
 

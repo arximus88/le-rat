@@ -1,0 +1,110 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `clock_gettime` for the two clocks that `std` asks for: `CLOCK_REALTIME` (0) and `CLOCK_MONOTONIC` (1). Any other
+//! clock is `EINVAL`: the CPU-time clocks have no one-call answer on Windows (`GetProcessTimes` gives them for the
+//! process only) and `std` does not use them.
+//!
+//! - **Monotonic.** `QueryPerformanceCounter`, in ticks of `1/QueryPerformanceFrequency` second since the machine
+//!   started. Microsoft (`win32/sysinfo/acquiring-high-resolution-time-stamps`): the frequency is fixed at boot, so it
+//!   is asked once and kept; the counter rolls over after at least 100 years; values from different threads may
+//!   differ by one tick in their order. This module takes that last point out: the answer is never less than an
+//!   earlier one, since each call keeps the largest value so far (`LAST`). The counter includes the time that the
+//!   machine slept, which Linux's `CLOCK_MONOTONIC` does not.
+//! - **Real time.** `GetSystemTimePreciseAsFileTime`: UTC in 100 ns ticks since 1601-01-01. Linux counts from
+//!   1970-01-01: 11,644,473,600 s earlier, which `UNIX_EPOCH_TICKS` is. Windows 8 or later.
+//!
+//! Both answer Linux's `timespec`: the seconds as a signed 64-bit number, then the nanoseconds, little-endian, 16
+//! bytes.
+
+use core::sync::atomic::{AtomicU64, Ordering};
+
+use crate::os::windows::error::{EINVAL, EIO};
+use crate::os::windows::kernel32::{GetSystemTimePreciseAsFileTime, QueryPerformanceCounter, QueryPerformanceFrequency};
+use crate::os::windows::types::FileTime;
+
+use super::pure::{file_time_to_unix, ticks_to_time, NANOS};
+
+const CLOCK_REALTIME: u32 = 0;
+const CLOCK_MONOTONIC: u32 = 1;
+
+/// `QueryPerformanceFrequency`, asked once. 0 until then.
+static FREQUENCY: AtomicU64 = AtomicU64::new(0);
+
+/// The largest monotonic reading so far, in nanoseconds.
+static LAST: AtomicU64 = AtomicU64::new(0);
+
+/// Linux's `timespec` into `out` (16 bytes).
+#[partial]
+#[unconfined]
+unsafe fn put_timespec(out: *mut u8, seconds: i64, nanoseconds: i64) {
+    let first = seconds.to_le_bytes();
+    let second = nanoseconds.to_le_bytes();
+    let mut at = 0;
+    while at < 8 {
+        unsafe {
+            *out.add(at) = first[at];
+            *out.add(8 + at) = second[at];
+        }
+        at += 1;
+    }
+}
+
+/// The counter's frequency, from the first call on from the one that `FREQUENCY` has.
+#[partial]
+#[unconfined]
+fn frequency() -> u64 {
+    let known = FREQUENCY.load(Ordering::Relaxed);
+    if known != 0 {
+        return known;
+    }
+    let mut value: i64 = 0;
+    unsafe { QueryPerformanceFrequency(&mut value as *mut i64) };
+    if value <= 0 {
+        return 0;
+    }
+    FREQUENCY.store(value as u64, Ordering::Relaxed);
+    value as u64
+}
+
+/// The monotonic clock, in nanoseconds since the machine started, never less than an earlier answer.
+#[partial]
+#[unconfined]
+pub fn monotonic_nanoseconds() -> Option<u64> {
+    let divisor = frequency();
+    if divisor == 0 {
+        return None;
+    }
+    let mut ticks: i64 = 0;
+    unsafe { QueryPerformanceCounter(&mut ticks as *mut i64) };
+    if ticks < 0 {
+        return None;
+    }
+    let (seconds, nanoseconds) = ticks_to_time(ticks as u64, divisor);
+    let now = seconds * NANOS + nanoseconds;
+    let before = LAST.fetch_max(now, Ordering::AcqRel);
+    Some(if before > now { before } else { now })
+}
+
+/// `clock_gettime(clock, out)`: 0, or minus an errno. `out` has 16 bytes. A clock other than 0 and 1 is `EINVAL`, as on
+/// Linux for an id that does not exist; a counter that has no frequency (the page says that cannot happen) is `EIO`.
+#[partial]
+#[unconfined]
+pub unsafe fn clock_gettime(clock: u32, out: *mut u8) -> isize {
+    if clock == CLOCK_MONOTONIC {
+        let total = match monotonic_nanoseconds() {
+            Some(total) => total,
+            None => return -(EIO as isize),
+        };
+        unsafe { put_timespec(out, (total / NANOS) as i64, (total % NANOS) as i64) };
+        0
+    } else if clock == CLOCK_REALTIME {
+        let mut time = FileTime { low: 0, high: 0 };
+        unsafe { GetSystemTimePreciseAsFileTime(&mut time as *mut FileTime) };
+        let (seconds, nanoseconds) = file_time_to_unix(time.low, time.high);
+        unsafe { put_timespec(out, seconds, nanoseconds) };
+        0
+    } else {
+        -(EINVAL as isize)
+    }
+}

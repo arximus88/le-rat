@@ -35,7 +35,14 @@ fn antt(dir: &Path, args: &[&str]) -> Output {
 }
 
 fn said(o: &Output) -> String {
-    String::from_utf8_lossy(&o.stdout).into_owned()
+    common::said(&o.stdout)
+}
+
+/// The one JSON object that `o` printed, each of its `file`s written with `/`.
+fn json_of(o: &Output) -> serde_json::Value {
+    let mut json = serde_json::from_str(&said(o)).expect("one JSON object");
+    common::slashed_files(&mut json);
+    json
 }
 
 const TEXT: &str = "\
@@ -81,7 +88,7 @@ fn asked_of_a_file_it_gives_every_blank_and_the_changes_that_write_them() {
     common::write(dir.join("T.antt"), TEXT).expect("written");
     let out = antt(&dir, &["info", "--json", "T.antt"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let j: serde_json::Value = serde_json::from_str(&said(&out)).expect("one JSON object");
+    let j: serde_json::Value = json_of(&out);
     assert_eq!(j["file"], "T.antt");
     let f = &j["fillings"];
     assert_eq!(f["stopped"], serde_json::Value::Null);
@@ -147,7 +154,7 @@ fn fillings_beside(dir: &Path, text: &str) -> serde_json::Value {
     common::write(dir.join("U.antt"), text).expect("written");
     let out = antt(dir, &["info", "--json", "U.antt"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let j: serde_json::Value = serde_json::from_str(&said(&out)).expect("one JSON object");
+    let j: serde_json::Value = json_of(&out);
     j["fillings"].clone()
 }
 
@@ -583,7 +590,7 @@ fn a_globs_row_says_what_the_glob_brings() {
     let mut json = |args: &[&str]| -> serde_json::Value {
         let out = antt(&dir, args);
         assert_eq!(out.status.code(), Some(0), "{out:?}");
-        let answer = serde_json::from_str(&said(&out)).expect("one JSON object");
+        let answer = json_of(&out);
         reads_back(&answer, &mut read);
         answer
     };
@@ -681,7 +688,7 @@ fn a_globs_row_says_what_comes_unfoldable_and_what_the_glob_joins() {
     let mut json = |args: &[&str]| -> serde_json::Value {
         let out = antt(&dir, args);
         assert_eq!(out.status.code(), Some(0), "{out:?}");
-        let answer = serde_json::from_str(&said(&out)).expect("one JSON object");
+        let answer = json_of(&out);
         reads_back(&answer, &mut read);
         answer
     };
@@ -791,7 +798,7 @@ fn tokens_lists_at_every_token_what_info_answers_there() {
     let json = |args: &[&str]| -> serde_json::Value {
         let out = antt(&dir, args);
         assert_eq!(out.status.code(), Some(0), "{out:?}");
-        let answer = serde_json::from_str(&said(&out)).expect("one JSON object");
+        let answer = json_of(&out);
         reads_back(&answer, &mut read.borrow_mut());
         answer
     };
@@ -995,7 +1002,7 @@ fn asked_at_a_place_it_adds_that_places_blanks_to_what_the_editor_shows() {
     common::write(dir.join("T.antt"), TEXT).expect("written");
     let out = antt(&dir, &["info", "--json", "T.antt:9:18"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let j: serde_json::Value = serde_json::from_str(&said(&out)).expect("one JSON object");
+    let j: serde_json::Value = json_of(&out);
     assert_eq!(j["token"]["text"], "idf");
     let blanks = j["fillings"]["blanks"].as_array().expect("blanks");
     assert_eq!(blanks.len(), 1, "{j}");
@@ -1005,7 +1012,7 @@ fn asked_at_a_place_it_adds_that_places_blanks_to_what_the_editor_shows() {
     );
     // where nothing can be blank, nothing is elaborated for it
     let out = antt(&dir, &["info", "--json", "T.antt:9:3"]);
-    let j: serde_json::Value = serde_json::from_str(&said(&out)).expect("one JSON object");
+    let j: serde_json::Value = json_of(&out);
     assert_eq!(j["fillings"]["elaborations"], 0, "{j}");
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -1018,7 +1025,7 @@ fn the_step_limit_is_taken_and_holds_for_the_fillings() {
     // blanks the written one alone is known
     let out = antt(&dir, &["info", "--json", "--step-limit", "1", "T.antt"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let j: serde_json::Value = serde_json::from_str(&said(&out)).expect("one JSON object");
+    let j: serde_json::Value = json_of(&out);
     let blanks = j["fillings"]["blanks"].as_array().expect("blanks");
     assert_eq!(blanks.len(), 1, "{j}");
     assert_eq!(
@@ -1030,7 +1037,7 @@ fn the_step_limit_is_taken_and_holds_for_the_fillings() {
         &dir,
         &["info", "--json", "--step-limit", "1000000", "T.antt"],
     );
-    let j: serde_json::Value = serde_json::from_str(&said(&out)).expect("one JSON object");
+    let j: serde_json::Value = json_of(&out);
     assert_eq!(changed(TEXT, &j["fillings"]), WRITTEN);
     let out = antt(&dir, &["info", "--step-limit", "none", "T.antt"]);
     assert_eq!(out.status.code(), Some(2), "{out:?}");
@@ -1151,7 +1158,7 @@ fn asked_of_a_stretch_it_gives_the_terms_type() {
         "T.antt:9:18-9:26: the term `idf zero`\n  type:        ℕ\n"
     );
     let out = antt(&dir, &["info", "--json", "T.antt:9:17-9:27"]);
-    let j: serde_json::Value = serde_json::from_str(&said(&out)).expect("one JSON object");
+    let j: serde_json::Value = json_of(&out);
     assert_eq!(
         (&j["line"], &j["column"], &j["term_ends"]),
         (

@@ -1,0 +1,55 @@
+# Cancels the workflow runs nobody waits for, so the queue for the 20 free
+# runners cannot grow without end (#793). .github/scripts/ci_queue.py says
+# which: runs of a closed pull request or of a commit that is no longer a
+# pull request's head, runs on main that have not started while a newer one
+# waits, and runs on a branch with no open pull request. It also reaches the
+# runs that no file here controls (code scanning starts one per pull request
+# and one per push to main).
+#
+# It runs when a pull request closes (pr-closed.yml starts it) and every ten
+# minutes. One sweep runs and at most one waits, so the sweep itself never
+# fills the queue.
+#
+# It has no pull_request trigger and checks out main only: a pull request is
+# read as API data, never as files.
+name: ci-sweep
+
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_run:
+    workflows: [pr-closed]
+    types: [requested]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only report what would be cancelled
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: ci-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: cancel the runs nobody waits for
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Sweep
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: python3 -B .github/scripts/ci_queue.py sweep

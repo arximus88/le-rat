@@ -1,0 +1,85 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# Which part of `std::os::windows` implements a Linux system call. One line per call, or `NAME_*` for every call whose name
+# starts with NAME. A call that is not listed answers -38 (ENOSYS) on Windows, and `refuse:N` answers -N: the `chown` family
+# answers -1 (EPERM), since Windows has no users and groups to give a file to.
+#
+# The part AREA is the file `os/windows/AREA.rt` (and the folder `os/windows/AREA/`). If it defines
+# `pub unsafe fn CALL(...) -> isize` with the parameter types of the Linux call, the call's body in the twin is a call of it.
+# `i_CALL` does the same for the declaration in `intrinsics.rt`, which may have other types. A call whose part does not
+# define it yet answers -38. `gen.py` reads this file; the part that adds a function regenerates the twins.
+# streams
+ioctl_tcgets streams
+clock_gettime streams
+getrandom streams
+exit_group streams
+# files
+read files
+write files
+close files
+openat files
+readv files
+writev files
+pread64 files
+pwrite64 files
+preadv files
+pwritev files
+preadv2 files
+pwritev2 files
+lseek files
+fstat files
+newfstatat files
+lstat files
+statx files
+fsync files
+fdatasync files
+ftruncate files
+copy_file_range files
+flock files
+fchmod files
+chmod files
+utimensat files
+fcntl_dupfd_cloexec files
+pipe2 files
+# dirs
+getdents64 dirs
+mkdir dirs
+mkdirat dirs
+rmdir dirs
+unlinkat dirs
+renameat2 dirs
+linkat dirs
+symlink dirs
+readlink dirs
+getcwd dirs
+chdir dirs
+# env
+getpid env
+getuid env
+sched_getaffinity env
+# threads
+nanosleep threads
+# net
+socket net
+socketpair net
+bind net
+listen net
+accept4 net
+connect net
+shutdown net
+getsockname net
+getpeername net
+sendto net
+recvfrom net
+recvfrom_no_address net
+sendmsg net
+recvmsg net
+poll net
+ioctl_fionbio net
+setsockopt_* net
+getsockopt_* net
+# refused with -1 (EPERM): no users and groups
+chown refuse:1
+fchown refuse:1
+lchown refuse:1

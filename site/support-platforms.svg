@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1382 363" width="1382" height="363" role="img" aria-label="Operating systems and processors">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1382 499" width="1382" height="499" role="img" aria-label="Operating systems and processors">
 <title>Operating systems and processors</title>
-<rect width="1382" height="363" fill="#fff"/>
+<rect width="1382" height="499" fill="#fff"/>
 <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#1a1a1a">
 <text x="239" y="48" font-weight="700">Linux x86-64</text>
 <text x="367" y="48" font-weight="700">Linux ARM64</text>
@@ -16,123 +16,191 @@
 <rect x="0" y="50" width="1382" height="2" fill="#000"/>
 <text x="9" y="74" font-weight="700">AnTT proof checker runs on</text>
 <text x="9" y="91" font-weight="700">it</text>
-<rect x="231" y="53" width="126" height="50" fill="#d3efd6"/>
+<rect x="231" y="53" width="126" height="84" fill="#d3efd6"/>
 <text x="239" y="74" font-weight="700">Works today</text>
-<rect x="359" y="53" width="126" height="50" fill="#d3efd6"/>
+<text x="239" y="91" font-weight="400">4 of 8 features</text>
+<rect x="359" y="53" width="126" height="84" fill="#d3efd6"/>
 <text x="367" y="74" font-weight="700">Works today</text>
-<rect x="487" y="53" width="126" height="50" fill="#ead9c6"/>
-<text x="495" y="74" font-weight="700">On the roadmap</text>
-<rect x="615" y="53" width="126" height="50" fill="#d3efd6"/>
+<text x="367" y="91" font-weight="400">4 of 8 features</text>
+<rect x="487" y="53" width="126" height="84" fill="#fbefc0"/>
+<text x="495" y="74" font-weight="700">In development</text>
+<text x="495" y="91" font-weight="400">0 of 8 features</text>
+<rect x="615" y="53" width="126" height="84" fill="#d3efd6"/>
 <text x="623" y="74" font-weight="700">Works today</text>
-<text x="623" y="91" font-weight="400">native build</text>
-<rect x="743" y="53" width="126" height="50" fill="#fbefc0"/>
+<text x="623" y="91" font-weight="400">4 of 8</text>
+<text x="623" y="108" font-weight="400">features,</text>
+<text x="623" y="125" font-weight="400">native build</text>
+<rect x="743" y="53" width="126" height="84" fill="#fbefc0"/>
 <text x="751" y="74" font-weight="700">In development</text>
-<rect x="871" y="53" width="126" height="50" fill="#fbefc0"/>
+<text x="751" y="91" font-weight="400">0 of 8 features</text>
+<rect x="871" y="53" width="126" height="84" fill="#fbefc0"/>
 <text x="879" y="74" font-weight="700">In development</text>
-<rect x="999" y="53" width="126" height="50" fill="#ead9c6"/>
-<text x="1007" y="74" font-weight="700">On the roadmap</text>
-<rect x="1127" y="53" width="126" height="50" fill="#ead9c6"/>
-<text x="1135" y="74" font-weight="700">On the roadmap</text>
-<rect x="1255" y="53" width="126" height="50" fill="#ead9c6"/>
-<text x="1263" y="74" font-weight="700">On the roadmap</text>
-<text x="9" y="126" font-weight="700">Rattle compiler runs on it</text>
-<rect x="231" y="105" width="126" height="67" fill="#d3efd6"/>
-<text x="239" y="126" font-weight="700">Works today</text>
-<rect x="359" y="105" width="126" height="67" fill="#fbefc0"/>
-<text x="367" y="126" font-weight="700">In development</text>
-<rect x="487" y="105" width="126" height="67" fill="#ead9c6"/>
-<text x="495" y="126" font-weight="700">On the roadmap</text>
-<rect x="615" y="105" width="126" height="67" fill="#ead9c6"/>
-<text x="623" y="126" font-weight="700">On the roadmap</text>
-<text x="623" y="143" font-weight="400">use a Linux VM</text>
-<text x="623" y="160" font-weight="400">today</text>
-<rect x="743" y="105" width="126" height="67" fill="#ead9c6"/>
-<text x="751" y="126" font-weight="700">On the roadmap</text>
-<rect x="871" y="105" width="126" height="67" fill="#ead9c6"/>
-<text x="879" y="126" font-weight="700">On the roadmap</text>
-<rect x="999" y="105" width="126" height="67" fill="#ead9c6"/>
-<text x="1007" y="126" font-weight="700">On the roadmap</text>
-<rect x="1127" y="105" width="126" height="67" fill="#ead9c6"/>
-<text x="1135" y="126" font-weight="700">On the roadmap</text>
-<rect x="1255" y="105" width="126" height="67" fill="#ead9c6"/>
-<text x="1263" y="126" font-weight="700">On the roadmap</text>
-<text x="9" y="195" font-weight="700">Compiles programs for it</text>
-<rect x="231" y="174" width="126" height="67" fill="#d3efd6"/>
-<text x="239" y="195" font-weight="700">Works today</text>
-<rect x="359" y="174" width="126" height="67" fill="#fbefc0"/>
-<text x="367" y="195" font-weight="700">In development</text>
-<rect x="487" y="174" width="126" height="67" fill="#ead9c6"/>
-<text x="495" y="195" font-weight="700">On the roadmap</text>
-<rect x="615" y="174" width="126" height="67" fill="#ead9c6"/>
-<text x="623" y="195" font-weight="700">On the roadmap</text>
-<rect x="743" y="174" width="126" height="67" fill="#ead9c6"/>
-<text x="751" y="195" font-weight="700">On the roadmap</text>
-<rect x="871" y="174" width="126" height="67" fill="#ead9c6"/>
-<text x="879" y="195" font-weight="700">On the roadmap</text>
-<rect x="999" y="174" width="126" height="67" fill="#ead9c6"/>
-<text x="1007" y="195" font-weight="700">On the roadmap</text>
-<text x="1007" y="212" font-weight="400">libraries</text>
-<rect x="1127" y="174" width="126" height="67" fill="#ead9c6"/>
-<text x="1135" y="195" font-weight="700">On the roadmap</text>
-<text x="1135" y="212" font-weight="400">.so with JNI</text>
-<rect x="1255" y="174" width="126" height="67" fill="#ead9c6"/>
-<text x="1263" y="195" font-weight="700">On the roadmap</text>
-<text x="1263" y="212" font-weight="400">wasm32 + WASI,</text>
-<text x="1263" y="229" font-weight="400">2027</text>
-<text x="9" y="264" font-weight="700">Proofs reach</text>
-<rect x="231" y="243" width="126" height="67" fill="#d3efd6"/>
-<text x="239" y="264" font-weight="700">Works today</text>
-<text x="239" y="281" font-weight="400">machine code</text>
-<text x="239" y="298" font-weight="400">(A3)</text>
-<rect x="359" y="243" width="126" height="67" fill="#fbefc0"/>
-<text x="367" y="264" font-weight="700">In development</text>
-<text x="367" y="281" font-weight="400">machine code</text>
-<text x="367" y="298" font-weight="400">(A3)</text>
-<rect x="487" y="243" width="126" height="67" fill="#ead9c6"/>
-<text x="495" y="264" font-weight="700">On the roadmap</text>
-<text x="495" y="281" font-weight="400">machine code</text>
-<text x="495" y="298" font-weight="400">(A3)</text>
-<rect x="615" y="243" width="126" height="67" fill="#ead9c6"/>
-<text x="623" y="264" font-weight="700">On the roadmap</text>
-<text x="623" y="281" font-weight="400">machine code,</text>
-<text x="623" y="298" font-weight="400">OS assumed (A2)</text>
-<rect x="743" y="243" width="126" height="67" fill="#ead9c6"/>
-<text x="751" y="264" font-weight="700">On the roadmap</text>
-<text x="751" y="281" font-weight="400">A2</text>
-<rect x="871" y="243" width="126" height="67" fill="#ead9c6"/>
-<text x="879" y="264" font-weight="700">On the roadmap</text>
-<text x="879" y="281" font-weight="400">A2</text>
-<rect x="999" y="243" width="126" height="67" fill="#ead9c6"/>
-<text x="1007" y="264" font-weight="700">On the roadmap</text>
-<text x="1007" y="281" font-weight="400">the program</text>
-<text x="1007" y="298" font-weight="400">(A1)</text>
-<rect x="1127" y="243" width="126" height="67" fill="#ead9c6"/>
-<text x="1135" y="264" font-weight="700">On the roadmap</text>
-<text x="1135" y="281" font-weight="400">A2</text>
-<rect x="1255" y="243" width="126" height="67" fill="#ead9c6"/>
-<text x="1263" y="264" font-weight="700">On the roadmap</text>
-<text x="1263" y="281" font-weight="400">A2</text>
-<text x="9" y="333" font-weight="700">CI on every pull request</text>
-<rect x="231" y="312" width="126" height="50" fill="#fbefc0"/>
-<text x="239" y="333" font-weight="700">In development</text>
-<text x="239" y="350" font-weight="400">landing gate</text>
-<rect x="359" y="312" width="126" height="50" fill="#d3efd6"/>
-<text x="367" y="333" font-weight="700">Works today</text>
-<text x="367" y="350" font-weight="400">AnTT build</text>
-<rect x="487" y="312" width="126" height="50" fill="#ead9c6"/>
-<text x="495" y="333" font-weight="700">On the roadmap</text>
-<rect x="615" y="312" width="126" height="50" fill="#d3efd6"/>
-<text x="623" y="333" font-weight="700">Works today</text>
-<text x="623" y="350" font-weight="400">AnTT build</text>
-<rect x="743" y="312" width="126" height="50" fill="#fbefc0"/>
-<text x="751" y="333" font-weight="700">In development</text>
-<rect x="871" y="312" width="126" height="50" fill="#fbefc0"/>
-<text x="879" y="333" font-weight="700">In development</text>
-<rect x="999" y="312" width="126" height="50" fill="#ead9c6"/>
-<text x="1007" y="333" font-weight="700">On the roadmap</text>
-<rect x="1127" y="312" width="126" height="50" fill="#ead9c6"/>
-<text x="1135" y="333" font-weight="700">On the roadmap</text>
-<rect x="1255" y="312" width="126" height="50" fill="#ead9c6"/>
-<text x="1263" y="333" font-weight="700">On the roadmap</text>
+<text x="879" y="91" font-weight="400">0 of 8 features</text>
+<rect x="999" y="53" width="126" height="84" fill="#fbefc0"/>
+<text x="1007" y="74" font-weight="700">In development</text>
+<text x="1007" y="91" font-weight="400">0 of 8 features</text>
+<rect x="1127" y="53" width="126" height="84" fill="#fbefc0"/>
+<text x="1135" y="74" font-weight="700">In development</text>
+<text x="1135" y="91" font-weight="400">0 of 8 features</text>
+<rect x="1255" y="53" width="126" height="84" fill="#fbefc0"/>
+<text x="1263" y="74" font-weight="700">In development</text>
+<text x="1263" y="91" font-weight="400">0 of 8 features</text>
+<text x="9" y="160" font-weight="700">Rattle compiler runs on it</text>
+<rect x="231" y="139" width="126" height="84" fill="#d3efd6"/>
+<text x="239" y="160" font-weight="700">Works today</text>
+<text x="239" y="177" font-weight="400">8 of 21</text>
+<text x="239" y="194" font-weight="400">features</text>
+<rect x="359" y="139" width="126" height="84" fill="#fbefc0"/>
+<text x="367" y="160" font-weight="700">In development</text>
+<text x="367" y="177" font-weight="400">0 of 21</text>
+<text x="367" y="194" font-weight="400">features</text>
+<rect x="487" y="139" width="126" height="84" fill="#fbefc0"/>
+<text x="495" y="160" font-weight="700">In development</text>
+<text x="495" y="177" font-weight="400">0 of 21</text>
+<text x="495" y="194" font-weight="400">features</text>
+<rect x="615" y="139" width="126" height="84" fill="#fbefc0"/>
+<text x="623" y="160" font-weight="700">In development</text>
+<text x="623" y="177" font-weight="400">0 of 21</text>
+<text x="623" y="194" font-weight="400">features, use a</text>
+<text x="623" y="211" font-weight="400">Linux VM today</text>
+<rect x="743" y="139" width="126" height="84" fill="#fbefc0"/>
+<text x="751" y="160" font-weight="700">In development</text>
+<text x="751" y="177" font-weight="400">0 of 21</text>
+<text x="751" y="194" font-weight="400">features</text>
+<rect x="871" y="139" width="126" height="84" fill="#fbefc0"/>
+<text x="879" y="160" font-weight="700">In development</text>
+<text x="879" y="177" font-weight="400">0 of 21</text>
+<text x="879" y="194" font-weight="400">features</text>
+<rect x="999" y="139" width="126" height="84" fill="#fbefc0"/>
+<text x="1007" y="160" font-weight="700">In development</text>
+<text x="1007" y="177" font-weight="400">0 of 21</text>
+<text x="1007" y="194" font-weight="400">features</text>
+<rect x="1127" y="139" width="126" height="84" fill="#fbefc0"/>
+<text x="1135" y="160" font-weight="700">In development</text>
+<text x="1135" y="177" font-weight="400">0 of 21</text>
+<text x="1135" y="194" font-weight="400">features</text>
+<rect x="1255" y="139" width="126" height="84" fill="#fbefc0"/>
+<text x="1263" y="160" font-weight="700">In development</text>
+<text x="1263" y="177" font-weight="400">0 of 21</text>
+<text x="1263" y="194" font-weight="400">features</text>
+<text x="9" y="246" font-weight="700">Compiles programs for it</text>
+<rect x="231" y="225" width="126" height="101" fill="#d3efd6"/>
+<text x="239" y="246" font-weight="700">Works today</text>
+<text x="239" y="263" font-weight="400">17 of 40</text>
+<text x="239" y="280" font-weight="400">features</text>
+<rect x="359" y="225" width="126" height="101" fill="#fbefc0"/>
+<text x="367" y="246" font-weight="700">In development</text>
+<text x="367" y="263" font-weight="400">0 of 40</text>
+<text x="367" y="280" font-weight="400">features</text>
+<rect x="487" y="225" width="126" height="101" fill="#fbefc0"/>
+<text x="495" y="246" font-weight="700">In development</text>
+<text x="495" y="263" font-weight="400">0 of 40</text>
+<text x="495" y="280" font-weight="400">features</text>
+<rect x="615" y="225" width="126" height="101" fill="#fbefc0"/>
+<text x="623" y="246" font-weight="700">In development</text>
+<text x="623" y="263" font-weight="400">0 of 40</text>
+<text x="623" y="280" font-weight="400">features</text>
+<rect x="743" y="225" width="126" height="101" fill="#fbefc0"/>
+<text x="751" y="246" font-weight="700">In development</text>
+<text x="751" y="263" font-weight="400">0 of 40</text>
+<text x="751" y="280" font-weight="400">features</text>
+<rect x="871" y="225" width="126" height="101" fill="#fbefc0"/>
+<text x="879" y="246" font-weight="700">In development</text>
+<text x="879" y="263" font-weight="400">0 of 40</text>
+<text x="879" y="280" font-weight="400">features</text>
+<rect x="999" y="225" width="126" height="101" fill="#fbefc0"/>
+<text x="1007" y="246" font-weight="700">In development</text>
+<text x="1007" y="263" font-weight="400">0 of 40</text>
+<text x="1007" y="280" font-weight="400">features,</text>
+<text x="1007" y="297" font-weight="400">libraries</text>
+<rect x="1127" y="225" width="126" height="101" fill="#fbefc0"/>
+<text x="1135" y="246" font-weight="700">In development</text>
+<text x="1135" y="263" font-weight="400">0 of 40</text>
+<text x="1135" y="280" font-weight="400">features, .so</text>
+<text x="1135" y="297" font-weight="400">with JNI</text>
+<rect x="1255" y="225" width="126" height="101" fill="#fbefc0"/>
+<text x="1263" y="246" font-weight="700">In development</text>
+<text x="1263" y="263" font-weight="400">0 of 40</text>
+<text x="1263" y="280" font-weight="400">features,</text>
+<text x="1263" y="297" font-weight="400">wasm32 + WASI,</text>
+<text x="1263" y="314" font-weight="400">2027</text>
+<text x="9" y="349" font-weight="700">Proofs reach</text>
+<rect x="231" y="328" width="126" height="101" fill="#d3efd6"/>
+<text x="239" y="349" font-weight="700">Works today</text>
+<text x="239" y="366" font-weight="400">4 of 8</text>
+<text x="239" y="383" font-weight="400">features,</text>
+<text x="239" y="400" font-weight="400">machine code</text>
+<rect x="359" y="328" width="126" height="101" fill="#fbefc0"/>
+<text x="367" y="349" font-weight="700">In development</text>
+<text x="367" y="366" font-weight="400">0 of 8</text>
+<text x="367" y="383" font-weight="400">features,</text>
+<text x="367" y="400" font-weight="400">machine code</text>
+<rect x="487" y="328" width="126" height="101" fill="#fbefc0"/>
+<text x="495" y="349" font-weight="700">In development</text>
+<text x="495" y="366" font-weight="400">0 of 8</text>
+<text x="495" y="383" font-weight="400">features,</text>
+<text x="495" y="400" font-weight="400">machine code</text>
+<rect x="615" y="328" width="126" height="101" fill="#fbefc0"/>
+<text x="623" y="349" font-weight="700">In development</text>
+<text x="623" y="366" font-weight="400">0 of 8</text>
+<text x="623" y="383" font-weight="400">features,</text>
+<text x="623" y="400" font-weight="400">machine code,</text>
+<text x="623" y="417" font-weight="400">OS assumed</text>
+<rect x="743" y="328" width="126" height="101" fill="#fbefc0"/>
+<text x="751" y="349" font-weight="700">In development</text>
+<text x="751" y="366" font-weight="400">0 of 8</text>
+<text x="751" y="383" font-weight="400">features, up to</text>
+<text x="751" y="400" font-weight="400">the OS</text>
+<rect x="871" y="328" width="126" height="101" fill="#fbefc0"/>
+<text x="879" y="349" font-weight="700">In development</text>
+<text x="879" y="366" font-weight="400">0 of 8</text>
+<text x="879" y="383" font-weight="400">features, up to</text>
+<text x="879" y="400" font-weight="400">the OS</text>
+<rect x="999" y="328" width="126" height="101" fill="#fbefc0"/>
+<text x="1007" y="349" font-weight="700">In development</text>
+<text x="1007" y="366" font-weight="400">0 of 8</text>
+<text x="1007" y="383" font-weight="400">features, the</text>
+<text x="1007" y="400" font-weight="400">program</text>
+<rect x="1127" y="328" width="126" height="101" fill="#fbefc0"/>
+<text x="1135" y="349" font-weight="700">In development</text>
+<text x="1135" y="366" font-weight="400">0 of 8</text>
+<text x="1135" y="383" font-weight="400">features, up to</text>
+<text x="1135" y="400" font-weight="400">the OS</text>
+<rect x="1255" y="328" width="126" height="101" fill="#fbefc0"/>
+<text x="1263" y="349" font-weight="700">In development</text>
+<text x="1263" y="366" font-weight="400">0 of 8</text>
+<text x="1263" y="383" font-weight="400">features, up to</text>
+<text x="1263" y="400" font-weight="400">the OS</text>
+<text x="9" y="452" font-weight="700">CI on every pull request</text>
+<rect x="231" y="431" width="126" height="67" fill="#fbefc0"/>
+<text x="239" y="452" font-weight="700">In development</text>
+<text x="239" y="469" font-weight="400">5 of 5 checks,</text>
+<text x="239" y="486" font-weight="400">landing gate</text>
+<rect x="359" y="431" width="126" height="67" fill="#d3efd6"/>
+<text x="367" y="452" font-weight="700">Works today</text>
+<text x="367" y="469" font-weight="400">3 of 5 checks,</text>
+<text x="367" y="486" font-weight="400">AnTT build</text>
+<rect x="487" y="431" width="126" height="67" fill="#fbefc0"/>
+<text x="495" y="452" font-weight="700">In development</text>
+<text x="495" y="469" font-weight="400">0 of 5 checks</text>
+<rect x="615" y="431" width="126" height="67" fill="#d3efd6"/>
+<text x="623" y="452" font-weight="700">Works today</text>
+<text x="623" y="469" font-weight="400">2 of 5 checks,</text>
+<text x="623" y="486" font-weight="400">AnTT build</text>
+<rect x="743" y="431" width="126" height="67" fill="#fbefc0"/>
+<text x="751" y="452" font-weight="700">In development</text>
+<text x="751" y="469" font-weight="400">2 of 5 checks</text>
+<rect x="871" y="431" width="126" height="67" fill="#fbefc0"/>
+<text x="879" y="452" font-weight="700">In development</text>
+<text x="879" y="469" font-weight="400">2 of 5 checks</text>
+<rect x="999" y="431" width="126" height="67" fill="#fbefc0"/>
+<text x="1007" y="452" font-weight="700">In development</text>
+<text x="1007" y="469" font-weight="400">0 of 5 checks</text>
+<rect x="1127" y="431" width="126" height="67" fill="#fbefc0"/>
+<text x="1135" y="452" font-weight="700">In development</text>
+<text x="1135" y="469" font-weight="400">0 of 5 checks</text>
+<rect x="1255" y="431" width="126" height="67" fill="#fbefc0"/>
+<text x="1263" y="452" font-weight="700">In development</text>
+<text x="1263" y="469" font-weight="400">0 of 5 checks</text>
 </g>
 </svg>

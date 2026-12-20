@@ -1,0 +1,130 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// Pointers to functions that follow Microsoft's x64 convention, and are passed as values.
+
+pub type One = extern "win64" fn(u64) -> u64;
+pub type Six = extern "win64" fn(u64, u64, u64, u64, u64, u64) -> u64;
+pub type Floats = extern "win64" fn(f64, u64, f32, u64, f64, u64, f32) -> f64;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct P24 { pub a: u64, pub b: u64, pub c: u64 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct P3 { pub a: u8, pub b: u8, pub c: u8 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct P16 { pub a: u64, pub b: u64 }
+
+pub type Make24 = extern "win64" fn(u64, u64, u64, u64, u64) -> P24;
+pub type Make3 = extern "win64" fn(u64) -> P3;
+pub type Take16 = extern "win64" fn(P16, u64, P24, u64) -> u64;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Ops { pub first: One, pub second: Six }
+
+unsafe extern "win64" {
+    safe fn call_six(f: Six, x: u64) -> u64;
+    safe fn call_floats(f: Floats) -> f64;
+    safe fn call_make24(f: Make24) -> u64;
+    safe fn call_make3(f: Make3) -> u64;
+    safe fn call_take16(f: Take16) -> u64;
+    unsafe fn call_table(table: *const One, count: u64, x: u64) -> u64;
+    unsafe fn call_ops(ops: *const Ops) -> u64;
+    safe fn call_one(f: One, x: u64) -> u64;
+    safe fn get_six() -> Six;
+    safe fn get_floats() -> Floats;
+    safe fn get_make24() -> Make24;
+    safe fn get_make3() -> Make3;
+    safe fn get_take16() -> Take16;
+    unsafe fn get_table() -> *const One;
+    unsafe fn get_ops() -> *const Ops;
+    safe fn call_pointers() -> u64;
+}
+
+// What C calls back.
+#[unsafe(no_mangle)]
+pub extern "win64" fn p_six(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> u64 {
+    a + 10 * b + 100 * c + 1000 * d + 10000 * e + 100000 * f
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn p_floats(a: f64, b: u64, c: f32, d: u64, e: f64, f: u64, g: f32) -> f64 {
+    a + b as f64 * 10.0 + c as f64 * 100.0 + d as f64 * 1000.0 + e * 10000.0 + f as f64 * 100000.0
+        + g as f64 * 1000000.0
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn p_make24(a: u64, b: u64, c: u64, d: u64, e: u64) -> P24 {
+    P24 { a: a + b, b: c + d, c: e }
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn p_make3(a: u64) -> P3 { P3 { a: a as u8, b: a as u8 + 1, c: a as u8 + 2 } }
+#[unsafe(no_mangle)]
+pub extern "win64" fn p_take16(a: P16, b: u64, c: P24, d: u64) -> u64 {
+    a.a + 10 * a.b + 100 * b + 1000 * c.a + 10000 * c.b + 100000 * c.c + 1000000 * d
+}
+pub extern "win64" fn r_one(a: u64) -> u64 { a + 1 }
+pub extern "win64" fn r_two(a: u64) -> u64 { a + 2 }
+pub extern "win64" fn r_three(a: u64) -> u64 { a + 3 }
+
+// What C calls to get a pointer to Rattle's.
+#[unsafe(no_mangle)]
+pub extern "win64" fn p_get_one() -> One { r_one }
+#[unsafe(no_mangle)]
+pub extern "win64" fn p_get_six() -> Six { p_six }
+
+fn check(name: &str, found: f64, wanted: f64, failures: &mut u32) {
+    if found != wanted {
+        println!("Rattle: {}: found {}, wanted {}", name, found, wanted);
+        *failures += 1;
+    }
+}
+
+pub fn run(failures: &mut u32) {
+    let f = failures;
+    // Rattle's own functions, through pointers.
+    let local: One = r_one;
+    check("a pointer called by Rattle", local(41) as f64, 42.0, f);
+    let six: Six = p_six;
+    check("a six-argument pointer called by Rattle", six(1, 2, 3, 4, 5, 6) as f64, 654321.0, f);
+
+    // C calls Rattle's functions.
+    check("call_six", call_six(p_six, 1) as f64, 654321.0, f);
+    check("call_floats", call_floats(p_floats), 1.5 + 20.0 + 350.0 + 4000.0 + 55000.0 + 600000.0 + 7500000.0, f);
+    check("call_make24", call_make24(p_make24) as f64, 3.0 + 70.0 + 500.0, f);
+    check("call_make3", call_make3(p_make3) as f64, 7.0 + 80.0 + 900.0, f);
+    check("call_take16", call_take16(p_take16) as f64, 7654321.0, f);
+
+    // C's functions, which Rattle calls.
+    check("get_six", get_six()(1, 2, 3, 4, 5, 6) as f64, 654321.0, f);
+    check("get_floats", get_floats()(1.5, 2, 3.5, 4, 5.5, 6, 7.5), 1.5 + 20.0 + 350.0 + 4000.0 + 55000.0 + 600000.0 + 7500000.0, f);
+    let made = get_make24()(1, 2, 3, 4, 5);
+    check("get_make24", (made.a + 10 * made.b + 100 * made.c) as f64, 3.0 + 70.0 + 500.0, f);
+    let made3 = get_make3()(7);
+    check("get_make3", (made3.a as u64 + 10 * made3.b as u64 + 100 * made3.c as u64) as f64, 7.0 + 80.0 + 900.0, f);
+    check("get_take16", get_take16()(P16 { a: 1, b: 2 }, 3, P24 { a: 4, b: 5, c: 6 }, 7) as f64, 7654321.0, f);
+
+    // A table of C's pointers, and one of Rattle's that C calls.
+    let table = unsafe { get_table() };
+    let mut sum = 0u64;
+    let mut i = 0;
+    while i < 3 {
+        sum += unsafe { *table.add(i) }(10 + i as u64);
+        i += 1;
+    }
+    check("a table from C", sum as f64, 20.0 + 33.0 + 60.0, f);
+
+    let mine: [One; 3] = [r_one, r_two, r_three];
+    check("a table from Rattle", unsafe { call_table(mine.as_ptr(), 3, 10) } as f64, (11 + 13 + 15) as f64, f);
+    let from_c = call_one(unsafe { *table }, 21);
+    check("C's pointer through C", from_c as f64, 42.0, f);
+
+    // A struct of pointers, in both directions.
+    let ops = Ops { first: r_one, second: p_six };
+    check("call_ops", unsafe { call_ops(&ops) } as f64, (2 + 654321) as f64, f);
+    let theirs = unsafe { *get_ops() };
+    check("get_ops", (theirs.first)(4) as f64 + (theirs.second)(1, 2, 3, 4, 5, 6) as f64, (8 + 654321) as f64, f);
+
+    check("call_pointers", call_pointers() as f64, 0.0, f);
+}

@@ -22,9 +22,19 @@ pub struct Crossing {
     function: ItemId,
     name: Name,
     role: Role,
+    abi: Abi,
     symbol: Option<Name>,
     header: PackedFunction,
     slices: IdVec<(), bool>,
+}
+
+/// The convention that foreign code follows at the border.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Abi {
+    /// System V's, which `extern "C"` means on x86-64 Linux.
+    C,
+    /// Microsoft's x64 convention: `extern "win64"`.
+    Win64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -86,10 +96,12 @@ impl Crossing {
         for index in 1..parts.len() {
             slices.push(is_slice(items, head_of(item, parts[index])));
         }
+        let abi = if function.is_win64() { Abi::Win64 } else { Abi::C };
         Some(Crossing {
             function: item.id(),
             name: Name::new(item.path().as_str()),
             role,
+            abi,
             symbol,
             header,
             slices,
@@ -110,11 +122,17 @@ impl Crossing {
             function,
             name,
             role,
+            abi,
             symbol,
             header,
             slices,
         } = self;
-        let rest: Rest = ((name, role as u8), (symbol, (header, slices)));
+        // The convention is the high half of the role's byte, so a C function's bytes are as before.
+        let high = match abi {
+            Abi::C => 0,
+            Abi::Win64 => 16,
+        };
+        let rest: Rest = ((name, role as u8 | high), (symbol, (header, slices)));
 
         let mut bytes = function.to_bits().to_le_bytes().to_vec();
         bytes.append(&mut encoding::to_bytes(&rest));
@@ -133,7 +151,8 @@ impl Crossing {
     #[total]
     pub fn from_bytes(bytes: &[u8]) -> Option<Crossing> {
         let (function, rest) = split(bytes)?;
-        let ((name, number), (symbol, (header, slices))) = encoding::from_bytes::<Rest>(rest).ok()?;
+        let ((name, byte), (symbol, (header, slices))) = encoding::from_bytes::<Rest>(rest).ok()?;
+        let (number, convention) = (byte & 15, byte >> 4);
 
         // An author's static can pass for a crossing, and a zero would end its entry in the image's table.
         if matches!(&symbol, Some(it) if it.as_str().as_bytes().contains(&0)) {
@@ -148,10 +167,16 @@ impl Crossing {
             4 => Role::ThreadEnd,
             _ => return None,
         };
+        let abi = match convention {
+            0 => Abi::C,
+            1 => Abi::Win64,
+            _ => return None,
+        };
         Some(Crossing {
             function,
             name,
             role,
+            abi,
             symbol,
             header,
             slices,
@@ -171,6 +196,12 @@ impl Crossing {
     #[total]
     pub fn role(&self) -> Role {
         self.role
+    }
+
+    /// The convention of the foreign side. Our own side follows ours.
+    #[total]
+    pub fn abi(&self) -> Abi {
+        self.abi
     }
 
     /// The name that the system's linker knows an import or an export by.

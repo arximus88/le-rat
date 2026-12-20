@@ -2,11 +2,31 @@
 //! contracts: signals against a plain model over generated runs, and the
 //! runtime on small apps.
 
+mod action;
 mod boundary;
+mod components;
 mod context;
+mod coroutine;
 mod effects;
+mod event_data;
+mod events;
+mod files;
+mod forms;
+mod globals;
+mod keyed;
+mod layouts;
 mod lifecycle;
+mod links;
+mod mounted;
+mod observe;
 mod memos;
+mod props;
+mod resource;
+mod router;
+mod stores;
+mod styling;
+mod suspense;
+mod transfer;
 
 use crate::runtime::{App, Outbox, Runaway, Runtime, MAX_MESSAGES};
 use crate::signals::{Dropped, Reader, Signal, Signals};

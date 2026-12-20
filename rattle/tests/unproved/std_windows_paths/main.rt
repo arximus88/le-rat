@@ -1,0 +1,539 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// The Windows twin of `std::path`, run on Linux against a copy of `std` in which the twins take the place of the
+// Linux files (see `std_windows_paths.sh`). Two parts. `table` answers every line of `cases.txt` (in the working
+// folder) in the format of `table.rs`, which wrote `expected.txt` with Rust's `std::path` on Windows; the script
+// compares the two. The checks of `main` are written by hand from Microsoft's pages "Naming Files, Paths, and
+// Namespaces" (win32/fileio/naming-a-file) and "File path formats on Windows systems"
+// (dotnet/standard/io/file-path-formats): drive letters, `C:` relative to a drive, `\\server\share`, `\\?\`
+// (verbatim: no cleaning, `\` only), `\\.\` (device name space), a root with no drive. The exit status is the
+// number of checks that failed (at most 255).
+
+use std::hash::{Hash, Hasher};
+use std::ffi::RefOsStr;
+use std::path::{is_separator, Component, PathBuf, Prefix, RefPath, MAIN_SEPARATOR};
+
+#[derive(Drop)]
+struct Checks { failed: u32 }
+
+impl Checks {
+    fn is(&mut self, ok: bool, label: &str) {
+        if !ok {
+            println!("FAILED: {}", label);
+            self.failed += 1;
+        }
+    }
+
+    fn text(&mut self, got: Option<&str>, want: &str, label: &str) {
+        let ok = match got { Some(it) => it == want, None => false };
+        if !ok {
+            println!("FAILED: {} (want {})", label, want);
+            self.failed += 1;
+        }
+    }
+
+    fn none(&mut self, got: Option<&str>, label: &str) {
+        if got.is_some() {
+            println!("FAILED: {} (want none)", label);
+            self.failed += 1;
+        }
+    }
+}
+
+#[derive(Drop)]
+struct Sum(u64);
+
+impl Hasher for Sum {
+    fn finish(&self) -> u64 { self.0 }
+    fn write(&mut self, bytes: &[u8]) {
+        let mut at = 0;
+        while at < bytes.len() {
+            self.0 = self.0.wrapping_mul(1099511628211).wrapping_add(bytes[at] as u64 + 1);
+            at += 1;
+        }
+    }
+}
+
+fn hashed(text: &str) -> u64 {
+    let mut state = Sum(14695981039346656037);
+    RefPath::new(text).hash(&mut state);
+    state.finish()
+}
+
+fn push(out: &mut Vec<u8>, text: &str) { out.extend_from_slice(text.as_bytes()); }
+
+/// The components of a path as one line: `disk:C,\,a,b`.
+fn show(text: &str) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut parts = RefPath::new(text).components();
+    let mut first = true;
+    while let Some(part) = parts.next() {
+        if !first { out.push(b','); }
+        first = false;
+        match part {
+            Component::Prefix(prefix) => match prefix.kind() {
+                Prefix::Disk(letter) => { push(&mut out, "disk:"); out.push(letter); }
+                Prefix::VerbatimDisk(letter) => { push(&mut out, "vdisk:"); out.push(letter); }
+                Prefix::UNC(server, share) => {
+                    push(&mut out, "unc:"); out.extend_from_slice(server.as_bytes());
+                    out.push(b'|'); out.extend_from_slice(share.as_bytes());
+                }
+                Prefix::VerbatimUNC(server, share) => {
+                    push(&mut out, "vunc:"); out.extend_from_slice(server.as_bytes());
+                    out.push(b'|'); out.extend_from_slice(share.as_bytes());
+                }
+                Prefix::Verbatim(name) => { push(&mut out, "verb:"); out.extend_from_slice(name.as_bytes()); }
+                Prefix::DeviceNS(name) => { push(&mut out, "dev:"); out.extend_from_slice(name.as_bytes()); }
+            },
+            Component::RootDir => out.push(b'\\'),
+            Component::CurDir => out.push(b'.'),
+            Component::ParentDir => push(&mut out, ".."),
+            Component::Normal(name) => out.extend_from_slice(name.as_bytes()),
+        }
+    }
+    out
+}
+
+/// The components from the back.
+fn show_back(text: &str) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut parts = RefPath::new(text).components();
+    let mut first = true;
+    while let Some(part) = parts.next_back() {
+        if !first { out.push(b','); }
+        first = false;
+        out.extend_from_slice(part.as_os_str().as_bytes());
+    }
+    out
+}
+
+fn parts(c: &mut Checks, text: &str, want: &str) {
+    let got = show(text);
+    if got.as_slice() != want.as_bytes() {
+        println!("FAILED: components of {} (want {})", text, want);
+        c.failed += 1;
+    }
+}
+
+fn roots(c: &mut Checks, text: &str, has_root: bool, is_absolute: bool) {
+    let p = RefPath::new(text);
+    if p.has_root() != has_root || p.is_absolute() != is_absolute || p.is_relative() == is_absolute {
+        println!("FAILED: has_root/is_absolute of {}", text);
+        c.failed += 1;
+    }
+}
+
+fn same(c: &mut Checks, left: &str, right: &str, equal: bool) {
+    let (a, b) = (RefPath::new(left), RefPath::new(right));
+    if (a == b) != equal || (equal && hashed(left) != hashed(right)) || (equal && a.cmp(&b) != core::cmp::Ordering::Equal) {
+        println!("FAILED: {} == {} should be {}", left, right, equal);
+        c.failed += 1;
+    }
+    if !equal && a.cmp(&b) == core::cmp::Ordering::Equal {
+        println!("FAILED: {} cmp {} should differ", left, right);
+        c.failed += 1;
+    }
+}
+
+fn joined(c: &mut Checks, base: &str, added: &str, want: &str) {
+    let got = RefPath::new(base).join(added);
+    c.text(got.as_path().to_str(), want, "join");
+    if got.as_path().to_str() != Some(want) { println!("   ({} joined with {})", base, added); }
+}
+
+fn parent(c: &mut Checks, text: &str, want: Option<&str>) {
+    let got = RefPath::new(text).parent().and_then(|p| p.to_str());
+    if got != want {
+        println!("FAILED: parent of {}", text);
+        c.failed += 1;
+    }
+}
+
+
+fn put(out: &mut Vec<u8>, text: &[u8]) {
+    out.extend_from_slice(text);
+}
+
+fn flag(out: &mut Vec<u8>, yes: bool) {
+    put(out, if yes { "true".as_bytes() } else { "false".as_bytes() });
+}
+
+fn opt(out: &mut Vec<u8>, found: Option<&[u8]>) {
+    match found {
+        Some(text) => put(out, text),
+        None => put(out, "<none>".as_bytes()),
+    }
+}
+
+fn field(out: &mut Vec<u8>, name: &str) {
+    out.push(b'\t');
+    put(out, name.as_bytes());
+    out.push(b'=');
+}
+
+fn pieces(text: &[u8], sep: u8) -> Vec<&[u8]> {
+    let mut found: Vec<&[u8]> = Vec::new();
+    let mut start = 0;
+    let mut at = 0;
+    while at < text.len() {
+        if text[at] == sep {
+            found.push(&text[start..at]);
+            start = at + 1;
+        }
+        at += 1;
+    }
+    found.push(&text[start..]);
+    found
+}
+
+fn of(text: &[u8]) -> RefPath<'_> {
+    RefPath::new(RefOsStr::from_bytes(text))
+}
+
+fn strs(text: &[u8]) -> &str {
+    match core::str::from_utf8(text) {
+        Ok(it) => it,
+        Err(_) => "",
+    }
+}
+
+fn comp(out: &mut Vec<u8>, part: Component<'_>) {
+    match part {
+        Component::Prefix(prefix) => match prefix.kind() {
+            Prefix::Disk(letter) => { put(out, "disk:".as_bytes()); out.push(letter); }
+            Prefix::VerbatimDisk(letter) => { put(out, "vdisk:".as_bytes()); out.push(letter); }
+            Prefix::UNC(server, share) => {
+                put(out, "unc:".as_bytes()); put(out, server.as_bytes()); out.push(b'|'); put(out, share.as_bytes());
+            }
+            Prefix::VerbatimUNC(server, share) => {
+                put(out, "vunc:".as_bytes()); put(out, server.as_bytes()); out.push(b'|'); put(out, share.as_bytes());
+            }
+            Prefix::Verbatim(name) => { put(out, "verb:".as_bytes()); put(out, name.as_bytes()); }
+            Prefix::DeviceNS(name) => { put(out, "dev:".as_bytes()); put(out, name.as_bytes()); }
+        },
+        Component::RootDir => out.push(b'\\'),
+        Component::CurDir => out.push(b'.'),
+        Component::ParentDir => put(out, "..".as_bytes()),
+        Component::Normal(name) => put(out, name.as_bytes()),
+    }
+}
+
+fn order_name(order: core::cmp::Ordering) -> &'static str {
+    match order {
+        core::cmp::Ordering::Less => "less",
+        core::cmp::Ordering::Equal => "equal",
+        core::cmp::Ordering::Greater => "greater",
+    }
+}
+
+fn path_bytes(path: RefPath<'_>) -> &[u8] {
+    path.as_os_str().as_bytes()
+}
+
+/// One line of the table, for the case that `fields` holds (the first field says which kind it is).
+fn answer(c: &mut Checks, raw: &Vec<&[u8]>) {
+    let mut out: Vec<u8> = Vec::new();
+    let kind = raw[0];
+    // `cases.txt` writes an empty field as `<empty>`.
+    let mut fields: Vec<&[u8]> = Vec::new();
+    for (index, one) in raw.iter().enumerate() {
+        if index > 0 { out.push(b'\t'); }
+        put(&mut out, one);
+        fields.push(if *one == "<empty>".as_bytes() { &one[..0] } else { *one });
+    }
+    if kind == "p".as_bytes() {
+        let path = of(fields[1]);
+        field(&mut out, "comps");
+        let mut parts = path.components();
+        let mut first = true;
+        while let Some(part) = parts.next() {
+            if !first { out.push(b','); }
+            first = false;
+            comp(&mut out, part);
+        }
+        field(&mut out, "back");
+        let mut parts = path.components();
+        let mut first = true;
+        while let Some(part) = parts.next_back() {
+            if !first { out.push(b','); }
+            first = false;
+            put(&mut out, part.as_os_str().as_bytes());
+        }
+        field(&mut out, "root");
+        flag(&mut out, path.has_root());
+        field(&mut out, "abs");
+        flag(&mut out, path.is_absolute());
+        c.is(path.is_relative() != path.is_absolute(), "is_relative is not is_absolute");
+        field(&mut out, "parent");
+        opt(&mut out, path.parent().map(|it| path_bytes(it)));
+        field(&mut out, "name");
+        opt(&mut out, path.file_name().map(|it| it.as_bytes()));
+        field(&mut out, "stem");
+        opt(&mut out, path.file_stem().map(|it| it.as_bytes()));
+        field(&mut out, "ext");
+        opt(&mut out, path.extension().map(|it| it.as_bytes()));
+        field(&mut out, "anc");
+        let mut up = path.ancestors();
+        let mut first = true;
+        while let Some(it) = up.next() {
+            if !first { out.push(b'|'); }
+            first = false;
+            put(&mut out, path_bytes(it));
+        }
+        field(&mut out, "pops");
+        let mut buffer = PathBuf::from(RefOsStr::from_bytes(fields[1]));
+        let mut first = true;
+        while buffer.pop() {
+            if !first { out.push(b'|'); }
+            first = false;
+            put(&mut out, path_bytes(buffer.as_path()));
+        }
+    } else if kind == "j".as_bytes() {
+        out.push(b'\t');
+        let joined = of(fields[1]).join(strs(fields[2]));
+        if path_bytes(joined.as_path()).is_empty() {
+            put(&mut out, "<empty>".as_bytes());
+        } else {
+            put(&mut out, path_bytes(joined.as_path()));
+        }
+    } else if kind == "r".as_bytes() {
+        let (a, b) = (of(fields[1]), of(fields[2]));
+        field(&mut out, "eq");
+        flag(&mut out, a == b);
+        field(&mut out, "cmp");
+        put(&mut out, order_name(a.cmp(&b)).as_bytes());
+        field(&mut out, "starts");
+        flag(&mut out, a.starts_with(strs(fields[2])));
+        field(&mut out, "ends");
+        flag(&mut out, a.ends_with(strs(fields[2])));
+        field(&mut out, "strip");
+        match a.strip_prefix(strs(fields[2])) {
+            Ok(rest) => put(&mut out, path_bytes(rest)),
+            Err(_) => put(&mut out, "<err>".as_bytes()),
+        }
+        // Equal paths hash alike, and are equal both ways.
+        if a == b {
+            c.is(hashed(strs(fields[1])) == hashed(strs(fields[2])) && b == a && a.cmp(&b) == core::cmp::Ordering::Equal, "equal paths hash alike");
+        }
+    } else if kind == "e".as_bytes() {
+        let path = of(fields[1]);
+        field(&mut out, "name");
+        let renamed = path.with_file_name(strs(fields[2]));
+        put(&mut out, path_bytes(renamed.as_path()));
+        let mut set = PathBuf::from(RefOsStr::from_bytes(fields[1]));
+        let set_ok = set.set_extension(strs(fields[2]));
+        let mut add = PathBuf::from(RefOsStr::from_bytes(fields[1]));
+        let add_ok = add.add_extension(strs(fields[2]));
+        field(&mut out, "with_ext");
+        put(&mut out, path_bytes(set.as_path()));
+        field(&mut out, "set_ext");
+        flag(&mut out, set_ok);
+        field(&mut out, "add_ext");
+        put(&mut out, path_bytes(add.as_path()));
+        out.push(b'\t');
+        flag(&mut out, add_ok);
+    } else if kind == "a".as_bytes() {
+        out.push(b'\t');
+        match std::path::absolute(strs(fields[1])) {
+            Ok(whole) => put(&mut out, path_bytes(whole.as_path())),
+            Err(_) => put(&mut out, "<err>".as_bytes()),
+        }
+    } else {
+        println!("FAILED: a line of cases.txt that is of no kind");
+        c.failed += 1;
+    }
+    println!("{}", strs(out.as_slice()));
+}
+
+/// Answers each line of `cases.txt`.
+fn table(c: &mut Checks) {
+    let input = match std::fs::read("cases.txt") {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            println!("FAILED: cannot read cases.txt");
+            c.failed += 1;
+            return;
+        }
+    };
+    let lines = pieces(input.as_slice(), b'\n');
+    for line in lines.iter() {
+        if line.is_empty() { continue; }
+        let fields = pieces(line, b'\t');
+        answer(c, &fields);
+    }
+}
+
+fn main() -> u8 {
+    // With an argument the program only does the one thing that has to panic (Rust's `set_extension` panics for an
+    // extension with a separator, and so do the twin's): the script runs each and wants a status that is not 0.
+    let mut args = std::env::args();
+    args.next();
+    if let Some(mode) = args.next() {
+        let mut buffer = PathBuf::from("a.txt");
+        if mode.as_str() == "fine" {
+            buffer.set_extension("b");
+        } else if mode.as_str() == "slash" {
+            buffer.set_extension("b/c");
+        } else if mode.as_str() == "backslash" {
+            buffer.set_extension("b\\c");
+        } else if mode.as_str() == "add_backslash" {
+            buffer.add_extension("b\\c");
+        } else {
+            return 99;
+        }
+        return 0;
+    }
+
+    let mut c = Checks { failed: 0 };
+    table(&mut c);
+
+    c.is(MAIN_SEPARATOR == '\\', "MAIN_SEPARATOR is a backslash");
+    c.is(is_separator('/') && is_separator('\\') && !is_separator('a') && !is_separator(':'), "both separators");
+
+    // ---- cutting into components (Naming Files, Paths, and Namespaces)
+    parts(&mut c, "C:\\a\\b", "disk:C,\\,a,b");
+    parts(&mut c, "C:/a/b", "disk:C,\\,a,b");
+    parts(&mut c, "c:/a", "disk:C,\\,a");
+    parts(&mut c, "C:a", "disk:C,a");
+    parts(&mut c, "C:", "disk:C");
+    parts(&mut c, "C:.", "disk:C");
+    parts(&mut c, "C:./a", "disk:C,a");
+    parts(&mut c, "C:\\a\\", "disk:C,\\,a");
+    parts(&mut c, "1:\\a", "1:,a");
+    parts(&mut c, "\\\\server\\share\\x", "unc:server|share,\\,x");
+    parts(&mut c, "//server/share/x", "unc:server|share,\\,x");
+    parts(&mut c, "\\\\server\\share", "unc:server|share,\\");
+    parts(&mut c, "\\\\server", "\\,server");
+    parts(&mut c, "\\\\\\\\server", "\\,server");
+    parts(&mut c, "\\\\?\\C:\\a\\b", "vdisk:C,\\,a,b");
+    parts(&mut c, "\\\\?\\C:", "vdisk:C");
+    parts(&mut c, "\\\\?\\UNC\\srv\\sh\\f", "vunc:srv|sh,\\,f");
+    parts(&mut c, "\\\\?\\pipe\\x", "verb:pipe,\\,x");
+    parts(&mut c, "\\\\.\\COM42", "dev:COM42,\\");
+    parts(&mut c, "\\\\.\\foo\\bar", "dev:foo,\\,bar");
+    parts(&mut c, "//./NUL", "dev:NUL,\\");
+    // `\\?\` only knows `\`, and keeps `.` and `..`: a `/` after it makes it an ordinary path
+    parts(&mut c, "\\\\?\\C:\\a\\.\\b\\..\\c", "vdisk:C,\\,a,.,b,..,c");
+    parts(&mut c, "\\\\?\\C:\\a/b", "vdisk:C,\\,a/b");
+    parts(&mut c, "//?/C:/a", "unc:?|C:,\\,a");
+    parts(&mut c, "C:\\a\\.\\b\\..\\c", "disk:C,\\,a,b,..,c");
+    parts(&mut c, "\\a", "\\,a");
+    parts(&mut c, "/a", "\\,a");
+    parts(&mut c, "a\\b/c", "a,b,c");
+    parts(&mut c, "./a", ".,a");
+    parts(&mut c, "a/./b", "a,b");
+    parts(&mut c, "a//b", "a,b");
+    parts(&mut c, "", "");
+    parts(&mut c, "\\", "\\");
+    // the compiler's own sources join with `/`, and a mix has to cut the same way
+    parts(&mut c, "C:\\src/lib/std\\path.rt", "disk:C,\\,src,lib,std,path.rt");
+    c.is(show_back("C:\\a\\b").as_slice() == "b,a,\\,C:".as_bytes(), "components from the back");
+    c.is(show_back("\\\\server\\share\\x").as_slice() == "x,\\,\\\\server\\share".as_bytes(), "back over a UNC prefix");
+
+    // ---- the text of each component is what was written
+    let first = RefPath::new("//server/share/x").components().next();
+    c.is(matches!(first, Some(Component::Prefix(p)) if p.as_os_str().as_bytes() == "//server/share".as_bytes()), "prefix keeps its text");
+
+    // ---- root and absolute
+    roots(&mut c, "C:\\a", true, true);
+    roots(&mut c, "C:/a", true, true);
+    roots(&mut c, "C:a", false, false);
+    roots(&mut c, "C:", false, false);
+    roots(&mut c, "\\a", true, false);
+    roots(&mut c, "/a", true, false);
+    roots(&mut c, "\\", true, false);
+    roots(&mut c, "\\\\server\\share", true, true);
+    roots(&mut c, "\\\\?\\C:", true, true);
+    roots(&mut c, "\\\\.\\x", true, true);
+    roots(&mut c, "a", false, false);
+    roots(&mut c, "", false, false);
+
+    // ---- equality, order and hash go by components
+    same(&mut c, "C:/a/b", "C:\\a\\b", true);
+    same(&mut c, "c:\\a", "C:\\a", true);
+    same(&mut c, "a//b", "a\\b", true);
+    same(&mut c, "a/./b", "a/b", true);
+    same(&mut c, "//server/share/x", "\\\\server\\share\\x", true);
+    same(&mut c, "C:\\a", "C:\\b", false);
+    same(&mut c, "C:\\a", "C:a", false);
+    same(&mut c, "C:\\a", "D:\\a", false);
+    same(&mut c, "C:\\a", "c:\\A", false);
+    same(&mut c, "\\a", "C:\\a", false);
+    c.is(RefPath::new("C:\\a") < RefPath::new("C:\\b") && RefPath::new("C:\\a") < RefPath::new("D:\\a"), "order");
+
+    // ---- parent, file name, extension
+    parent(&mut c, "C:/a/b", Some("C:/a"));
+    parent(&mut c, "C:\\a\\b", Some("C:\\a"));
+    parent(&mut c, "C:/a", Some("C:/"));
+    parent(&mut c, "C:/", None);
+    parent(&mut c, "C:\\", None);
+    parent(&mut c, "C:", None);
+    parent(&mut c, "C:a", Some("C:"));
+    parent(&mut c, "\\\\server\\share\\x", Some("\\\\server\\share\\"));
+    parent(&mut c, "\\\\server\\share", None);
+    parent(&mut c, "\\\\?\\C:\\a", Some("\\\\?\\C:\\"));
+    parent(&mut c, "\\", None);
+    parent(&mut c, "a", Some(""));
+    parent(&mut c, "", None);
+    c.text(RefPath::new("C:\\a\\b.txt").file_name().and_then(|n| core::str::from_utf8(n.as_bytes()).ok()), "b.txt", "file_name");
+    c.text(RefPath::new("C:/a/b.tar.gz").extension().and_then(|n| core::str::from_utf8(n.as_bytes()).ok()), "gz", "extension");
+    c.text(RefPath::new("C:/a/b.tar.gz").file_stem().and_then(|n| core::str::from_utf8(n.as_bytes()).ok()), "b.tar", "file_stem");
+    c.is(RefPath::new("C:\\").file_name().is_none() && RefPath::new("\\\\s\\h\\").file_name().is_none() && RefPath::new("C:").file_name().is_none(), "no file name for a root");
+
+    // ---- join (`PathBuf::push`)
+    joined(&mut c, "C:\\a", "b", "C:\\a\\b");
+    joined(&mut c, "C:\\a\\", "b", "C:\\a\\b");
+    joined(&mut c, "C:\\a/", "b", "C:\\a/b");
+    joined(&mut c, "C:/a", "b/c", "C:/a\\b/c");
+    joined(&mut c, "C:\\a", "D:\\x", "D:\\x");
+    joined(&mut c, "C:\\a", "D:x", "D:x");
+    joined(&mut c, "C:\\a\\b", "\\x", "C:\\x");
+    joined(&mut c, "C:\\a\\b", "/x", "C:/x");
+    joined(&mut c, "C:", "x", "C:x");
+    joined(&mut c, "C:\\", "x", "C:\\x");
+    joined(&mut c, "\\\\s\\h\\a", "\\b", "\\\\s\\h\\b");
+    joined(&mut c, "a", "\\\\s\\h\\b", "\\\\s\\h\\b");
+    joined(&mut c, "", "a", "a");
+    joined(&mut c, "a", "", "a\\");
+    joined(&mut c, "\\\\?\\C:\\a", "..\\b", "\\\\?\\C:\\b");
+    joined(&mut c, "\\\\?\\C:\\a", ".\\b\\.\\c", "\\\\?\\C:\\a\\b\\c");
+    joined(&mut c, "\\\\?\\C:\\a", "\\b", "\\\\?\\C:\\b");
+    joined(&mut c, "\\\\?\\C:\\a", "D:\\b", "D:\\b");
+
+    // ---- pop and set_file_name (they go through `parent`)
+    let mut buffer = PathBuf::from("C:/a/b");
+    c.is(buffer.pop() && buffer.as_path().to_str() == Some("C:/a"), "pop");
+    c.is(buffer.pop() && buffer.as_path().to_str() == Some("C:/"), "pop to the root");
+    c.is(!buffer.pop() && buffer.as_path().to_str() == Some("C:/"), "the root has no parent");
+    let mut buffer = PathBuf::from("C:\\a\\b.txt");
+    buffer.set_file_name("c.rs");
+    c.is(buffer.as_path().to_str() == Some("C:\\a\\c.rs"), "set_file_name");
+    buffer.set_extension("o");
+    c.is(buffer.as_path().to_str() == Some("C:\\a\\c.o"), "set_extension");
+
+    // ---- starts_with, ends_with, strip_prefix go by components, not by bytes
+    let p = RefPath::new("C:/a/b");
+    c.is(p.starts_with("C:\\a") && p.starts_with("c:/a") && p.starts_with("C:") && p.starts_with("C:/"), "starts_with");
+    c.is(!p.starts_with("C:\\A") && !p.starts_with("C:\\a\\b\\c") && !p.starts_with("D:\\a") && !p.starts_with("C:a"), "starts_with, not");
+    c.is(p.ends_with("a\\b") && p.ends_with("b") && !p.ends_with("a"), "ends_with");
+    let rest = p.strip_prefix("C:\\a");
+    c.is(matches!(&rest, Ok(r) if r.to_str() == Some("b")), "strip_prefix");
+    c.is(p.strip_prefix("C:\\x").is_err(), "strip_prefix, not");
+    c.is(RefPath::new("\\\\srv\\sh\\x").starts_with("//srv/sh"), "starts_with on a UNC prefix");
+
+    // ---- ancestors
+    let mut ancestors = RefPath::new("C:\\a\\b").ancestors();
+    let (one, two, three, four) = (ancestors.next(), ancestors.next(), ancestors.next(), ancestors.next());
+    c.is(one.and_then(|p| p.to_str()) == Some("C:\\a\\b") && two.and_then(|p| p.to_str()) == Some("C:\\a") && three.and_then(|p| p.to_str()) == Some("C:\\") && four.is_none(), "ancestors");
+
+    // ---- absolute: the answers for paths with and without a working directory are lines of `cases.txt`
+    c.is(std::path::absolute("").is_err(), "an empty path has no absolute path");
+
+    if c.failed == 0 {
+        0
+    } else {
+        println!("FAILED: {} checks", c.failed);
+        if c.failed > 255 { 255 } else { c.failed as u8 }
+    }
+}

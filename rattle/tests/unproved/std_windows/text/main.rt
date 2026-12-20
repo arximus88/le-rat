@@ -1,0 +1,266 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Runs the plain code of `std::os::windows::streams::pure`: UTF-8 to UTF-16 for the console (a character cut between
+//! two writes, bytes that are no UTF-8), the other way for console input (CR LF, surrogates cut between two reads),
+//! and the clock arithmetic (the counter at 10 MHz, 3.2 GHz and 40 GHz; the 1601 epoch; times before 1970).
+//! The test script copies `pure.rt` next to this file, as a module. Each failed check exits with its own number, and a
+//! program that passes prints `text ok`.
+mod pure;
+use pure::{
+    complete_len, convert, dword_len, encode, file_time_to_unix, send_all, tail_len, ticks_to_time, utf8_to_utf16, MOST,
+    UNITS,
+};
+
+fn units_of(bytes: &[u8]) -> Vec<u16> {
+    let mut out = vec![0u16; bytes.len() + 4];
+    let n = utf8_to_utf16(bytes, &mut out);
+    out.truncate(n);
+    out
+}
+
+fn same(a: &[u16], b: &[u16]) -> bool {
+    a.len() == b.len() && {
+        let mut i = 0;
+        let mut ok = true;
+        while i < a.len() {
+            if a[i] != b[i] {
+                ok = false;
+            }
+            i += 1;
+        }
+        ok
+    }
+}
+
+fn bytes_same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && {
+        let mut i = 0;
+        let mut ok = true;
+        while i < a.len() {
+            if a[i] != b[i] {
+                ok = false;
+            }
+            i += 1;
+        }
+        ok
+    }
+}
+
+/// Feeds `parts` through `convert` the way successive writes would, and gives all the units.
+fn feed(parts: &[&[u8]]) -> (Vec<u16>, usize) {
+    let mut tail = 0u64;
+    let mut all: Vec<u16> = Vec::new();
+    let mut out = vec![0u16; UNITS];
+    for part in parts {
+        let (n, next) = convert(tail, part, &mut out);
+        let mut i = 0;
+        while i < n { all.push(out[i]); i += 1; }
+        tail = next;
+    }
+    (all, tail_len(tail))
+}
+
+fn main() {
+    // 1. width and complete_len: a cut character is held, a whole one is not.
+    let face = "\u{1F600}".as_bytes(); // F0 9F 98 80
+    if face.len() != 4 { std::process::exit(1); }
+    if complete_len(&face[..1]) != 0 { std::process::exit(2); }
+    if complete_len(&face[..2]) != 0 { std::process::exit(3); }
+    if complete_len(&face[..3]) != 0 { std::process::exit(4); }
+    if complete_len(&face[..4]) != 4 { std::process::exit(5); }
+    let mut text = b"ab".to_vec();
+    text.extend_from_slice(&face[..2]);
+    if complete_len(&text) != 2 { std::process::exit(6); }
+    if complete_len(b"abc") != 3 || complete_len(b"") != 0 { std::process::exit(7); }
+    if complete_len(&[0x80]) != 1 || complete_len(&[0xFF]) != 1 { std::process::exit(8); } // never held: bad bytes
+    let e = "\u{20AC}".as_bytes(); // E2 82 AC
+    if complete_len(&e[..2]) != 0 || complete_len(&e[..1]) != 0 || complete_len(e) != 3 { std::process::exit(9); }
+
+    // 2. A write cut in the middle of a character, in every place, gives the same units as the whole.
+    let whole = "h\u{E9}llo \u{20AC} \u{1F600}\n".as_bytes();
+    let want = units_of(whole);
+    let mut cut = 1;
+    while cut < whole.len() {
+        let (got, held) = feed(&[&whole[..cut], &whole[cut..]]);
+        if !same(&got, &want) || held != 0 { std::process::exit(10); }
+        cut += 1;
+    }
+    // Three parts, one byte at a time.
+    let mut parts: Vec<&[u8]> = Vec::new();
+    let mut i = 0;
+    while i < whole.len() { parts.push(&whole[i..i + 1]); i += 1; }
+    let (got, held) = feed(&parts);
+    if !same(&got, &want) || held != 0 { std::process::exit(11); }
+    // The text ends cut: the units stop before it, and the bytes are held.
+    let (got, held) = feed(&[&whole[..whole.len() - 3]]);
+    if held == 0 || got.len() >= want.len() { std::process::exit(12); }
+
+    // 3. Bad bytes become U+FFFD, a maximal bad prefix once, and valid text around is kept.
+    if !same(&units_of(&[0x61, 0xFF, 0x62]), &[0x61, 0xFFFD, 0x62]) { std::process::exit(13); }
+    if !same(&units_of(&[0xE2, 0x82, 0x41]), &[0xFFFD, 0x41]) { std::process::exit(14); }   // E2 82 then A: one U+FFFD
+    if !same(&units_of(&[0xED, 0xA0, 0x80]), &[0xFFFD, 0xFFFD, 0xFFFD]) { std::process::exit(15); } // a surrogate
+    if !same(&units_of(&[0xC0, 0x80]), &[0xFFFD, 0xFFFD]) { std::process::exit(16); }               // overlong
+    if !same(&units_of(&[0x80]), &[0xFFFD]) { std::process::exit(17); }
+    if !same(&units_of(&[0x00, 0x61]), &[0x00, 0x61]) { std::process::exit(18); }                    // NUL is text
+    if !same(&units_of(&face), &[0xD83D, 0xDE00]) { std::process::exit(19); }
+    // A held start followed by a byte that cannot continue it is a bad sequence, then the byte.
+    let (got, held) = feed(&[&[0xE2, 0x82], &[0x41]]);
+    if !same(&got, &[0xFFFD, 0x41]) || held != 0 { std::process::exit(20); }
+
+    // 4. encode: console input to UTF-8.
+    let mut made = vec![0u8; 64];
+    let mut sur = 0u16;
+    let mut skip = false;
+    let n = encode(&[0x68, 0x69, 0x0D, 0x0A], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], b"hi\n") || sur != 0 || skip { std::process::exit(21); }
+    // The pair of a line end cut between two reads: CR, then LF in the next.
+    let n = encode(&[0x61, 0x0D], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], b"a\n") || !skip { std::process::exit(22); }
+    let n = encode(&[0x0A, 0x62], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], b"b") || skip { std::process::exit(23); }
+    // A line feed alone stays one.
+    let n = encode(&[0x0A, 0x0A], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], b"\n\n") { std::process::exit(24); }
+    // Surrogates: a pair, a high one at the end (kept), its other half in the next read, a lone low one.
+    let n = encode(&[0xD83D, 0xDE00], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], face) || sur != 0 { std::process::exit(25); }
+    let n = encode(&[0x61, 0xD83D], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], b"a") || sur != 0xD83D { std::process::exit(26); }
+    let n = encode(&[0xD83D, 0xDE00], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], face) || sur != 0 { std::process::exit(27); }
+    let n = encode(&[0xDE00, 0x61], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], "\u{FFFD}a".as_bytes()) { std::process::exit(28); }
+    let n = encode(&[0xD83D, 0x61], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], "\u{FFFD}a".as_bytes()) { std::process::exit(29); }
+    let n = encode(&[0x00E9, 0x20AC], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], "\u{E9}\u{20AC}".as_bytes()) { std::process::exit(30); }
+
+    // 5. The clock arithmetic.
+    // 10 MHz: 15 minutes is 9e9 ticks, where ticks * 1e9 would overflow 64 bits.
+    let (s, ns) = ticks_to_time(9_000_000_001, 10_000_000);
+    if s != 900 || ns != 100 { std::process::exit(31); }
+    // Seven days at 3.2 GHz: the whole seconds are cut off first.
+    let ticks = 3_200_000_000u64 * 604_800 + 1_600_000_000;
+    let (s, ns) = ticks_to_time(ticks, 3_200_000_000);
+    if s != 604_800 || ns != 500_000_000 { std::process::exit(32); }
+    // An odd frequency: 1 tick less than a second.
+    let (s, ns) = ticks_to_time(2_999_999, 3_000_000);
+    if s != 0 || ns != 999_999_666 { std::process::exit(33); }
+    // A frequency beyond 18 GHz still gives the right second and nearly the right nanoseconds.
+    let (s, ns) = ticks_to_time(40_000_000_000 * 5 + 20_000_000_000, 40_000_000_000);
+    if s != 5 || ns < 499_999_990 || ns > 500_000_000 { std::process::exit(34); }
+    // The extremes of a counter: no overflow.
+    let (s, ns) = ticks_to_time(u64::MAX / 2, 10_000_000);
+    if s != 922_337_203_685 || ns != 477_580_700 { std::process::exit(35); }
+
+    // Windows file time: the epoch of 1601.
+    let ticks: u64 = 116_444_736_000_000_000;                        // 1970-01-01 00:00:00
+    let (s, ns) = file_time_to_unix(ticks as u32, (ticks >> 32) as u32);
+    if s != 0 || ns != 0 { std::process::exit(36); }
+    let ticks: u64 = 116_444_736_000_000_000 + 1_700_000_000 * 10_000_000 + 1234567;
+    let (s, ns) = file_time_to_unix(ticks as u32, (ticks >> 32) as u32);
+    if s != 1_700_000_000 || ns != 123_456_700 { std::process::exit(37); }
+    let ticks: u64 = 116_444_736_000_000_000 - 1;                    // 100 ns before 1970
+    let (s, ns) = file_time_to_unix(ticks as u32, (ticks >> 32) as u32);
+    if s != -1 || ns != 999_999_900 { std::process::exit(38); }
+    let (s, ns) = file_time_to_unix(0, 0);                          // 1601-01-01
+    if s != -11_644_473_600 || ns != 0 { std::process::exit(39); }
+
+    // 6. Narrowing casts. A byte count for a DWORD is cut to `MOST`, not to its low 32 bits.
+    if dword_len(0) != 0 || dword_len(100) != 100 || dword_len(MOST) != MOST as u32 { std::process::exit(40); }
+    if dword_len(MOST + 1) != MOST as u32 || dword_len(0x1_0000_0001) != MOST as u32 { std::process::exit(41); }
+    if dword_len(usize::MAX) != MOST as u32 || dword_len(1 << 32) != MOST as u32 { std::process::exit(42); }
+    // A file time of 2^63 ticks or more does not wrap to a time before 1601.
+    let top = file_time_to_unix(0xFFFF_FFFF, 0x7FFF_FFFF);
+    if top.0 < 900_000_000_000 { std::process::exit(43); }
+    if file_time_to_unix(0xFFFF_FFFF, 0xFFFF_FFFF) != top || file_time_to_unix(0, 0x8000_0000) != top {
+        std::process::exit(44);
+    }
+    // Every scalar value goes to UTF-16 and back through `encode` and `utf8_to_utf16` unchanged (no unit or byte is cut
+    // short).
+    let mut cp: u32 = 1;
+    let mut made = vec![0u8; 16];
+    let mut out = vec![0u16; 16];
+    while cp < 0x11_0000 {
+        if (cp < 0xD800 || cp >= 0xE000) && cp != 0x0D {
+            let mut units = [0u16; 2];
+            let count = if cp >= 0x10000 {
+                let rest = cp - 0x10000;
+                units[0] = (0xD800 + (rest >> 10)) as u16;
+                units[1] = (0xDC00 + (rest & 0x3FF)) as u16;
+                2
+            } else {
+                units[0] = cp as u16;
+                1
+            };
+            let mut sur = 0u16;
+            let mut skip = false;
+            let n = encode(&units[..count], &mut sur, &mut skip, &mut made);
+            let want = if cp < 0x80 { 1 } else if cp < 0x800 { 2 } else if cp < 0x10000 { 3 } else { 4 };
+            if n != want || sur != 0 { std::process::exit(45); }
+            let m = utf8_to_utf16(&made[..n], &mut out);
+            if m != count || out[0] != units[0] || (count == 2 && out[1] != units[1]) { std::process::exit(46); }
+        }
+        cp += 1;
+    }
+
+    // 7. Sending units to the console in as many calls as it needs. A sink that takes at most 3 units a call.
+    let units: Vec<u16> = (1..=10u16).collect();
+    let mut seen: Vec<u16> = Vec::new();
+    let mut calls = 0;
+    let (sent, all) = send_all(&units, &mut |rest| {
+        calls += 1;
+        let take = if rest.len() > 3 { 3 } else { rest.len() };
+        seen.extend_from_slice(&rest[..take]);
+        Some(take as u32)
+    });
+    if sent != 10 || !all || calls != 4 || !same(&seen, &units) { std::process::exit(47); }
+    // A sink that takes everything is one call, and nothing to send is no call.
+    let mut calls = 0;
+    let (sent, all) = send_all(&units, &mut |rest| { calls += 1; Some(rest.len() as u32) });
+    if sent != 10 || !all || calls != 1 { std::process::exit(48); }
+    let (sent, all) = send_all(&[], &mut |_| { std::process::exit(49); });
+    if sent != 0 || !all { std::process::exit(50); }
+    // A sink that takes 4 units, then none: the loop ends (it would never end otherwise) and says that 4 were sent.
+    let mut calls = 0;
+    let (sent, all) = send_all(&units, &mut |_| { calls += 1; if calls == 1 { Some(4) } else { Some(0) } });
+    if sent != 4 || all || calls != 2 { std::process::exit(51); }
+    // A failure after 6 units, and a sink that claims more than it was offered.
+    let mut calls = 0;
+    let (sent, all) = send_all(&units, &mut |_| { calls += 1; if calls == 1 { Some(6) } else { None } });
+    if sent != 6 || all { std::process::exit(52); }
+    let (sent, all) = send_all(&units, &mut |_| Some(11));
+    if sent != 0 || all { std::process::exit(53); }
+    // A surrogate pair cut by the console: the second call is given the other half.
+    let pair = [0xD83Du16, 0xDE00];
+    let mut firsts: Vec<u16> = Vec::new();
+    let (sent, all) = send_all(&pair, &mut |rest| { firsts.push(rest[0]); Some(1) });
+    if sent != 2 || !all || !same(&firsts, &[0xD83D, 0xDE00]) { std::process::exit(54); }
+
+    // 8. Boundaries that each caught a planted bug.
+    // A pair after a carriage return, then a line feed: the pair clears the skip, so the line feed stays (6 bytes).
+    let mut sur = 0u16;
+    let mut skip = false;
+    let mut made = vec![0u8; 64];
+    let n = encode(&[0x0D, 0xD83D, 0xDE00, 0x0A], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], "\n\u{1F600}\n".as_bytes()) || n != 6 { std::process::exit(55); }
+    // F4 with a second byte above 8F is not a character (it would be U+110000): four U+FFFD.
+    if !same(&units_of(&[0xF4, 0x90, 0x80, 0x80]), &[0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD]) { std::process::exit(56); }
+    // The last lone surrogate, 0xDFFF (and the first, 0xD800), is U+FFFD.
+    let mut sur = 0u16;
+    let mut skip = false;
+    let n = encode(&[0xDFFF], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], "\u{FFFD}".as_bytes()) { std::process::exit(57); }
+    let n = encode(&[0xD800, 0x61], &mut sur, &mut skip, &mut made);
+    if !bytes_same(&made[..n], "\u{FFFD}a".as_bytes()) { std::process::exit(58); }
+    // C0 and C1 are no lead bytes: a write that ends in one holds nothing back.
+    if complete_len(&[0x61, 0xC1]) != 2 || complete_len(&[0x61, 0xC0]) != 2 { std::process::exit(59); }
+    // The frequency limit of `ticks_to_time` (18 GHz): a counter just below one second at 18 GHz and at 19 GHz.
+    let (s, ns) = ticks_to_time(18_000_000_000 - 1, 18_000_000_000);
+    if s != 0 || ns != 999_999_999 { std::process::exit(60); }
+    let (s, ns) = ticks_to_time(19_000_000_000 - 1, 19_000_000_000);
+    if s != 0 || ns != 999_999_999 { std::process::exit(61); }
+
+    println!("text ok");
+}

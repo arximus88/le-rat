@@ -36,11 +36,7 @@ fn antt_with_its_status(tag: &str, text: &str, args: &[&str]) -> (Option<i32>, S
         .expect("antt runs");
     let _ = std::fs::remove_dir_all(&dir);
     // (the count line goes to stderr)
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let said = format!("{}{}", common::said(&out.stdout), common::said(&out.stderr));
     (out.status.code(), said)
 }
 
@@ -324,7 +320,7 @@ fn the_closing_line_speaks_of_a_hole_of_the_file_itself() {
         };
         let (out, whole) = (check("src/F.antt"), check("."));
         let _ = std::fs::remove_dir_all(&dir);
-        let said = String::from_utf8_lossy(&out.stderr);
+        let said = common::said(&out.stderr);
         assert_eq!(out.status.code(), Some(3), "{tag}: {said}");
         assert!(
             said.contains("src/F.antt: verdict step-limit: nothing here was found wrong"),
@@ -334,7 +330,7 @@ fn the_closing_line_speaks_of_a_hole_of_the_file_itself() {
             |line: &str| line.contains("accepts a text with a hole only under --allow-holes");
         assert_eq!(says(&said), barred, "{tag}: {said}");
         if tag == "theirs" {
-            let said = String::from_utf8_lossy(&whole.stderr);
+            let said = common::said(&whole.stderr);
             assert_eq!(whole.status.code(), Some(3), "{said}");
             let with_it: Vec<&str> = said.lines().filter(|line| says(line)).collect();
             assert_eq!(with_it.len(), 1, "{said}");

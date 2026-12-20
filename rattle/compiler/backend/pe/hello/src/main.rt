@@ -1,0 +1,104 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Writes `hello.exe` with the PE writer, to show it end to end: `write_hello PATH`.
+//!
+//! The program calls three functions of `kernel32.dll` through the import table, in the Microsoft x64 convention
+//! (four arguments in `rcx`, `rdx`, `r8`, `r9`, the fifth on the stack above 32 bytes of shadow space, and the
+//! stack 16-byte aligned at each call). It prints one line, in two writes, and exits with code 7. The first
+//! half of the line is found through a pointer in `.rdata` and the second through one in `.data`, so that
+//! the program only works if the base relocations are right: Windows places it at a random address.
+
+#![dialect(Rust)]
+
+use pe::{Dll, Layout, Part, IMAGE_BASE};
+
+const EXIT_CODE: u32 = 7;
+const FIRST: &str = "Hello from Rattle";
+const SECOND: &str = " on Windows\r\n";
+
+/// Where the strings and their pointers are in `.rdata`. The pointer table is aligned to 8 bytes.
+const FIRST_AT: u64 = 0;
+const POINTER_AT: u64 = 24;
+const SECOND_AT: u64 = 32;
+const RODATA_BYTES: u64 = SECOND_AT + 13;
+
+const DATA_BYTES: u64 = 8;
+
+/// `call [rip + entry]`, and `mov reg, [rip + entry]`, end with a 32-bit offset from the next instruction.
+fn rip_relative(code: &mut Vec<u8>, opcode: &[u8], code_rva: u64, target: u64) {
+    code.extend_from_slice(opcode);
+    let next = code_rva + code.len() as u64 + 4;
+    code.extend_from_slice(&(target.wrapping_sub(next) as u32).to_le_bytes());
+}
+
+/// The program. `imports[0]` is `GetStdHandle`, `WriteFile` and `ExitProcess`.
+fn code(layout: &Layout, imports: &[Dll]) -> Vec<u8> {
+    let start = layout.rva(Part::Text);
+    let get_std_handle = layout.import(imports, 0, 0);
+    let write_file = layout.import(imports, 0, 1);
+    let exit_process = layout.import(imports, 0, 2);
+    let first_pointer = layout.rva(Part::Rodata) + POINTER_AT;
+    let second_pointer = layout.rva(Part::Data);
+
+    let mut c = Vec::new();
+    // sub rsp, 0x38: 32 bytes of shadow space, 8 for the fifth argument, 8 for `written` and 8 to align.
+    // The entry point is entered with rsp = 8 mod 16, so after this rsp is a multiple of 16.
+    c.extend_from_slice(&[0x48, 0x83, 0xec, 0x38]);
+    // mov ecx, -11 (STD_OUTPUT_HANDLE)
+    c.extend_from_slice(&[0xb9, 0xf5, 0xff, 0xff, 0xff]);
+    // call [rip + GetStdHandle]
+    rip_relative(&mut c, &[0xff, 0x15], start, get_std_handle);
+    // mov rbx, rax
+    c.extend_from_slice(&[0x48, 0x89, 0xc3]);
+
+    for (pointer, length) in [(first_pointer, FIRST.len()), (second_pointer, SECOND.len())] {
+        // mov rcx, rbx
+        c.extend_from_slice(&[0x48, 0x89, 0xd9]);
+        // mov rdx, [rip + pointer]
+        rip_relative(&mut c, &[0x48, 0x8b, 0x15], start, pointer);
+        // mov r8d, length
+        c.extend_from_slice(&[0x41, 0xb8]);
+        c.extend_from_slice(&(length as u32).to_le_bytes());
+        // lea r9, [rsp + 0x28]
+        c.extend_from_slice(&[0x4c, 0x8d, 0x4c, 0x24, 0x28]);
+        // mov qword [rsp + 0x20], 0
+        c.extend_from_slice(&[0x48, 0xc7, 0x44, 0x24, 0x20, 0, 0, 0, 0]);
+        // call [rip + WriteFile]
+        rip_relative(&mut c, &[0xff, 0x15], start, write_file);
+    }
+
+    // mov ecx, EXIT_CODE
+    c.extend_from_slice(&[0xb9]);
+    c.extend_from_slice(&EXIT_CODE.to_le_bytes());
+    // call [rip + ExitProcess]
+    rip_relative(&mut c, &[0xff, 0x15], start, exit_process);
+    // int3: ExitProcess does not return
+    c.push(0xcc);
+    c
+}
+
+fn main() -> std::io::Result<()> {
+    let path = std::env::args().nth(1).expect("usage: write_hello PATH");
+    let functions = ["GetStdHandle", "WriteFile", "ExitProcess"];
+    let imports = [Dll { name: "kernel32.dll", functions: &functions }];
+    let import_bytes = pe::import_bytes(&imports);
+
+    // The code's size does not depend on the layout, so a first pass finds it.
+    let guess = Layout::new(0, RODATA_BYTES, import_bytes, DATA_BYTES, 0);
+    let text_bytes = code(&guess, &imports).len() as u64;
+    let layout = Layout::new(text_bytes, RODATA_BYTES, import_bytes, DATA_BYTES, 0);
+    let text = code(&layout, &imports);
+
+    let mut rodata = vec![0u8; RODATA_BYTES as usize];
+    rodata[..FIRST.len()].copy_from_slice(FIRST.as_bytes());
+    let first_address = IMAGE_BASE + layout.rva(Part::Rodata) + FIRST_AT;
+    rodata[POINTER_AT as usize..POINTER_AT as usize + 8].copy_from_slice(&first_address.to_le_bytes());
+    rodata[SECOND_AT as usize..].copy_from_slice(SECOND.as_bytes());
+    let second_address = IMAGE_BASE + layout.rva(Part::Rodata) + SECOND_AT;
+    let data = second_address.to_le_bytes();
+
+    let places = [layout.rva(Part::Rodata) + POINTER_AT, layout.rva(Part::Data)];
+    let file = pe::write(&layout, &imports, 0, &text, &rodata, &data, &places);
+    std::fs::write(path, file)
+}

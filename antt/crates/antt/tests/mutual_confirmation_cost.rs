@@ -17,19 +17,29 @@ fn steps_of_the_block(checked: &antt_elab::session::Checked, members: &[&str]) -
 }
 
 /// Three sorts of `n` constructors each and a block of three functions over them. `siblings`: each clause calls all three members;
-/// else each calls its own member three times.
+/// else each calls its own member three times, but for the first constructor of a sort: its first field is of the next sort (A, B, C, A),
+/// and its clause calls that sort's member there. A block is cut by the calls that join its members (matches 11.9), so those three calls
+/// join the members in a ring, and the block stays whole on both sides: what the two sides are to be compared by is the calls alone.
 fn three_sorts(n: usize, siblings: bool) -> String {
     use std::fmt::Write;
     let sorts = [("A", "a"), ("B", "b"), ("C", "c")];
+    let next = |s: &str| match s {
+        "A" => "B",
+        "B" => "C",
+        _ => "A",
+    };
     let mut t = String::from(
         "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\ninfixl 6 ◌+◌\n◌+◌ : ℕ → ℕ → ℕ\nzero + m = m\nsuc k + m = suc (k + m)\nmutual\n",
     );
     for (s, c) in sorts {
         write!(t, "  data {s} : Type 0 where\n    {c}0 : ℕ → {s}\n").unwrap();
         for k in 1..n {
-            match siblings {
-                true => writeln!(t, "    {c}{k} : A → B → C → ℕ → {s}").unwrap(),
-                false => writeln!(t, "    {c}{k} : {s} → {s} → {s} → ℕ → {s}").unwrap(),
+            match (siblings, k) {
+                (true, _) => writeln!(t, "    {c}{k} : A → B → C → ℕ → {s}").unwrap(),
+                (false, 1) => {
+                    writeln!(t, "    {c}{k} : {} → {s} → {s} → ℕ → {s}", next(s)).unwrap()
+                }
+                (false, _) => writeln!(t, "    {c}{k} : {s} → {s} → {s} → ℕ → {s}").unwrap(),
             }
         }
     }
@@ -37,9 +47,10 @@ fn three_sorts(n: usize, siblings: bool) -> String {
     for (s, c) in sorts {
         write!(t, "  size{s} : {s} → ℕ\n  size{s} ({c}0 x0) = suc x0\n").unwrap();
         for k in 1..n {
-            let (f, g, h) = match siblings {
-                true => ("A", "B", "C"),
-                false => (s, s, s),
+            let (f, g, h) = match (siblings, k) {
+                (true, _) => ("A", "B", "C"),
+                (false, 1) => (next(s), s, s),
+                (false, _) => (s, s, s),
             };
             writeln!(
                 t,

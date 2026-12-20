@@ -35,6 +35,12 @@ info=$(gh pr view "$pr" -R "$repo" --json headRefName,headRepositoryOwner,headRe
 read -r state owner name ref <<<"$info"
 [ "$state" = OPEN ] || { echo "land-pr: #$pr is $state" >&2; exit 1; }
 
+# One landing at a time per checkout: a land-N branch that is not this PR's
+# is another landing still running (its tests can take many minutes), and
+# switching branches under it would carry its merge into this one.
+others=$(git for-each-ref --format='%(refname:short)' 'refs/heads/land-*' | grep -vxF -e "land-$pr" -e "$ref" || true)
+[ -z "$others" ] || { echo "land-pr: another landing is in progress here ($others); wait for it, or delete that branch if it was abandoned" >&2; exit 1; }
+
 git fetch -q origin main
 git fetch -q https://github.com/anthropics/rattle.git main:refs/upstream/main
 git switch -q main && git merge -q --ff-only origin/main

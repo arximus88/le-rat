@@ -223,7 +223,7 @@ impl<'src> Checker<'src> {
         let pointer = self.cx.add(ExprKind::Function(id, types), ty, span);
         self.cx.set_written_instance(pointer, written);
         if signature.is_extern_c() {
-            return self.extern_pointer(span, pointer);
+            return self.extern_pointer(span, pointer, signature.is_win64());
         }
         self.through_closure(pointer).unwrap_or(pointer)
     }
@@ -407,6 +407,10 @@ impl<'src> Checker<'src> {
             let found = match self.head(ty) {
                 Head::Function { .. } => return self.call_pointer(site, callee),
                 _ if let Some(signature) = self.cx.only_argument(LangItem::ExternFn, ty) => Some((
+                    Callee::Pointer(callee),
+                    signature,
+                )),
+                _ if let Some(signature) = self.cx.only_argument(LangItem::Win64Fn, ty) => Some((
                     Callee::Pointer(callee),
                     signature,
                 )),

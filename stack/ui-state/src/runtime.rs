@@ -2,17 +2,19 @@
 //!
 //! Owns: the `App` trait, `Outbox` and `Runtime`, which runs an app's
 //! messages in order and diffs the view once they are all handled.
-//! Never absorbs: any platform call. A renderer passes events in by name and
+//! Never absorbs: any platform call. A renderer passes events by name or path and
 //! applies the patches that come back; only that step is trusted.
 //! The properties it keeps, tested in `tests.rs`: messages run first in,
 //! first out, follow-ups included; applying the patches to what was shown
 //! gives the view of the new state; a run that never settles stops at
 //! `MAX_MESSAGES` and changes nothing that is shown.
 
-use ui::diff::{diff, Patch};
+use crate::events::{Control, Event, EventResult};
+use std::collections::VecDeque;
+use ui::diff::{Patch, diff};
 use ui::element::Element;
 
-/// The most messages one dispatch handles, follow-ups included.
+/// The most handlers and messages one dispatch runs, follow-ups included.
 pub const MAX_MESSAGES: usize = 10_000;
 
 /// Messages an update sends on, handled after it in the same dispatch.
@@ -41,6 +43,21 @@ pub trait App {
     /// The message an event names. An element asks for one with an attribute
     /// such as `data-on-click="add"`; the renderer passes `"add"` here.
     fn message(name: &str) -> Option<Self::Msg>;
+
+    /// Handle a named listener while an event bubbles. A handler can write
+    /// signals in the state and send follow-ups. Existing apps handle the
+    /// named message directly, without needing to inspect the payload.
+    fn on_event(
+        state: &mut Self::State,
+        name: &str,
+        _event: Event<'_>,
+        _control: &mut Control,
+        send: &mut Outbox<Self::Msg>,
+    ) {
+        if let Some(msg) = Self::message(name) {
+            Self::update(state, msg, send);
+        }
+    }
 }
 
 /// A dispatch sent messages on forever.
@@ -72,8 +89,14 @@ impl<A: App> Runtime<A> {
     /// from the tree shown to the new view. On `Runaway` the state has the
     /// messages handled so far, and the tree shown is unchanged.
     pub fn dispatch(&mut self, msg: A::Msg) -> Result<Vec<Patch>, Runaway> {
-        let mut queue = std::collections::VecDeque::from([msg]);
-        let mut handled = 0;
+        self.run(VecDeque::from([msg]), 0)
+    }
+
+    fn run(
+        &mut self,
+        mut queue: VecDeque<A::Msg>,
+        mut handled: usize,
+    ) -> Result<Vec<Patch>, Runaway> {
         while let Some(next) = queue.pop_front() {
             if handled == MAX_MESSAGES {
                 return Err(Runaway);
@@ -94,5 +117,39 @@ impl<A: App> Runtime<A> {
     pub fn event(&mut self, name: &str) -> Option<Result<Vec<Patch>, Runaway>> {
         let msg = A::message(name)?;
         Some(self.dispatch(msg))
+    }
+
+    /// Deliver an event to a node in the shown tree, then to its ancestors.
+    /// The root is `[]`; each step counts every child, including text.
+    /// An invalid target or a path without listeners leaves the view alone.
+    pub fn event_at(&mut self, path: &[usize], event: Event<'_>) -> EventResult {
+        let mut control = Control::default();
+        let patches = self.bubble(path, event, &mut control);
+        EventResult { control, patches }
+    }
+
+    fn bubble(
+        &mut self,
+        path: &[usize],
+        event: Event<'_>,
+        control: &mut Control,
+    ) -> Result<Vec<Patch>, Runaway> {
+        let mut outbox = Outbox { queued: Vec::new() };
+        let mut handled = 0;
+        for name in event.handlers(&self.shown, path).into_iter().rev() {
+            if handled == MAX_MESSAGES {
+                return Err(Runaway);
+            }
+            handled += 1;
+            A::on_event(&mut self.state, name, event, control, &mut outbox);
+            if control.propagation_stopped() {
+                break;
+            }
+        }
+        if handled == 0 {
+            return Ok(Vec::new());
+        }
+        // Follow-ups share the dispatch budget. One diff covers all writes.
+        self.run(outbox.queued.into(), handled)
     }
 }

@@ -1198,6 +1198,7 @@ fn every_catch_of_a_panic_in_this_crate_is_known() {
                 .expect("under src")
                 .display()
                 .to_string();
+            let name = crate::tests::slashed(&name);
             (n > 0).then_some((name, n))
         })
         .collect();

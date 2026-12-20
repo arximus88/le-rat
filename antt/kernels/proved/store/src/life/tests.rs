@@ -222,6 +222,10 @@ fn fill(h: &mut Heap) -> usize {
 #[cfg(unix)]
 #[test]
 #[cfg_attr(miri, ignore = "it starts a process")]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux says through /proc what ulimit leaves"
+)]
 fn heaps_take_what_they_need_and_give_it_back() {
     if is_limited("life::tests::heaps_take_what_they_need_and_give_it_back") {
         // SAFETY: no tree outlives `fill`.

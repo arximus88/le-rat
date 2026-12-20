@@ -80,6 +80,15 @@ impl<T: Types, H> Failed<T, H> {
         )))
     }
 
+    /// Remap the members the refusal names, from their place in a part of a cut block to their place
+    /// in the whole block. A part of a cut block is renumbered within itself
+    /// ([`crate::rec::together`]), so a refusal the part makes names the part's numbers; the error
+    /// tells read the whole block's. A number no member of the part holds is left as it stands.
+    pub fn remap_members(mut self, back: &[FunctionId]) -> Failed<T, H> {
+        remap_the_why(&mut self.0.0.0, back);
+        self
+    }
+
     /// The refusal, with Δ's binders as they stood ([`crate::state::State::live`]). An implementation's
     /// context may hold more than `Γ ; Δ`: a binder that has left Δ, or the old binder of an entry that
     /// was bound again, under the same name. With this list `owned` prints in `Γ ; Δ` alone, so that the
@@ -615,6 +624,52 @@ pub struct FaceAt<T: Types> {
     pub face: T::Cof,
     /// The kind of the face (14.1).
     pub kind: FaceKind<T>,
+}
+
+/// Remap every member number in `why`, from a part of a cut block's numbering to the whole block's.
+/// [`Failed::remap_members`] calls it.
+fn remap_the_why<T: Types>(why: &mut Why<T>, back: &[FunctionId]) {
+    let home = |id: FunctionId| back.get(id.0 as usize).copied().unwrap_or(id);
+    match why {
+        Why::ArgumentOfACallAtNoRecord { call, .. } => call.of = home(call.of),
+        Why::NotStructural { call, .. } => call.of = home(call.of),
+        Why::NoBelow { call, .. } => call.of = home(call.of),
+        Why::CallHasNoHead { call, .. } => call.of = home(call.of),
+        Why::CallDiffers { call, .. } => call.of = home(call.of),
+        Why::CallsEquationFails { call, .. } => call.of = home(call.of),
+        Why::HypothesisBlank { call, .. } => call.of = home(call.of),
+        Why::NoRecursionVariable { member, .. } => *member = home(*member),
+        Why::NoChoiceServes { calls, .. } => {
+            for pulls in calls {
+                pulls.caller = home(pulls.caller);
+                pulls.call.of = home(pulls.call.of);
+            }
+        }
+        Why::MutualBlock { members, which, .. } => {
+            for member in members {
+                *member = home(*member);
+            }
+            match which {
+                MutualWhy::Parameters(_, member) => *member = home(*member),
+                MutualWhy::Universes { differs, first } => {
+                    *differs = home(*differs);
+                    *first = home(*first);
+                }
+                _ => {}
+            }
+        }
+        Why::ParametersInTheReach {
+            starts_there_for, ..
+        }
+        | Why::ReachNotMovable {
+            starts_there_for, ..
+        } => {
+            if let ReachStart::Call { call, .. } = starts_there_for {
+                call.of = home(call.of);
+            }
+        }
+        _ => {}
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

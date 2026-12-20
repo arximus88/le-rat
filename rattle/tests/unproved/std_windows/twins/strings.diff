@@ -1,0 +1,182 @@
+--- env/strings.rt
++++ env/strings.windows.rt
+@@ -1,5 +1,8 @@
+ // Copyright 2026 Anthropic PBC
++// Modified by the Open Rattle contributors, 2026.
+ // SPDX-License-Identifier: Apache-2.0
+
+-//! The arguments and the variables as `OsString`s, and the paths that variables hold.
++//! The arguments and the variables as `OsString`s, and the paths that variables hold, on Windows (the twin of
++//! `env/strings.rt`). Only the paths part differs: the temporary and home directories, and the list syntax of
++//! `PATH` (`;` and quotes, not `:`).
+
+@@ -9,5 +12,7 @@
+ use crate::ffi::{AsOsStr, IntoOsStr, OsString, RefOsStr};
++use crate::vec::Vec;
++use crate::os::windows::env::buffers::next_size;
++use crate::os::windows::kernel32::GetTempPathW;
++use crate::os::windows::wide::from_wide_lossy;
+ use crate::fmt::{self, Debug, Display, Formatter};
+-use crate::fs;
+-use crate::os::linux;
+ use crate::path::{PathBuf, split_at_first};
+@@ -157,10 +162,38 @@
+
++/// Where `GetTempPathW` says: the first of `TMP`, `TEMP`, `USERPROFILE` and the Windows directory (page:
++/// win32/api/fileapi/nf-fileapi-gettemppathw). It ends with a backslash, as the system gives it. Rust uses
++/// `GetTempPath2W`, which differs only for a process that runs as SYSTEM and needs Windows 11, and the interface
++/// has the older call (Windows 10 is the floor). The call fails only for a buffer error; that aborts.
++#[partial]
++#[unconfined]
+ pub fn temp_dir() -> PathBuf {
+-    match var_os("TMPDIR") {
+-        Some(path) => PathBuf::from(path),
+-        None => PathBuf::from("/tmp"),
+-    }
+-}
+-
+-/// `HOME`, or else what `/etc/passwd` has for the user.
++    let mut size: usize = 261;
++    loop {
++        let mut buffer: Vec<u16> = Vec::with_capacity(size);
++        let mut index = 0;
++        while index < size {
++            buffer.push(0);
++            index += 1;
++        }
++        let length = unsafe { GetTempPathW(size as u32, buffer.as_mut_slice().as_mut_ptr()) } as usize;
++        if length == 0 {
++            core::panicking::abort("GetTempPathW failed");
++        }
++        if length < size {
++            buffer.truncate(length);
++            return PathBuf::from(owned(from_wide_lossy(buffer.as_slice()).as_slice()));
++        }
++        // Too small: `length` is the size that it needs, with the zero (measured: a path of 250 characters and a buffer
++        // of 100 gives 252, the path, its backslash and the zero). Rust loops without an end here and panics only if
++        // the call fails; this one aborts if the size would pass `next_size`'s limit.
++        match next_size(size, length) {
++            Some(bigger) => size = bigger,
++            None => core::panicking::abort("GetTempPathW: the path does not fit in 65,536 units"),
++        }
++    }
++}
++
++/// `USERPROFILE` if it is set and not empty. Rust then asks the process token for the profile directory
++/// (`GetUserProfileDirectoryW`, `userenv.dll`, with `OpenProcessToken` from `advapi32.dll`): neither is in the
++/// interface yet, so that fallback is `None` here.
+ #[partial]
+@@ -168,12 +201,5 @@
+ pub fn home_dir() -> Option<PathBuf> {
+-    if let Some(path) = var_os("HOME") && !path.is_empty() {
++    if let Some(path) = var_os("USERPROFILE") && !path.is_empty() {
+         return Some(PathBuf::from(path));
+     }
+-    let user = u32::try_from(linux::getuid()).ok()?;
+-    let accounts = fs::read("/etc/passwd").ok()?;
+-    for line in accounts.as_slice().split(|byte| *byte == b'\n') {
+-        if let Some(path) = listed_home(line, user) {
+-            return Some(PathBuf::from(owned(path)));
+-        }
+-    }
+     None
+@@ -181,12 +207,7 @@
+
+-/// A line of `/etc/passwd` is `name:password:user:group:comment:home:shell`.
+-#[partial]
+-fn listed_home(line: &[u8], user: u32) -> Option<&[u8]> {
+-    let mut fields = line.split(|byte| *byte == b':');
+-    let (_name, _password, number) = (fields.next()?, fields.next()?, fields.next()?);
+-    let (_group, _comment, home) = (fields.next()?, fields.next()?, fields.next()?);
+-    if core::str::from_utf8(number).ok()?.parse::<u32>().ok()? == user { Some(home) } else { None }
+-}
+-
+-/// Splits a list such as `PATH`'s at its colons.
++/// Splits a list such as `PATH` at its semicolons. A double quote switches "in quotes" and is dropped, and a
++/// semicolon in quotes is part of the path. An empty piece is a path too (`a;;b` is three), and `""` is one
++/// empty path. These are Rust's rules for Windows (`split_paths` of Rust 1.94.1,
++/// `library/std/src/sys/pal/windows/os.rs`; the same code is in `library/std/src/sys/paths/windows.rs` of later
++/// versions), which Rust found by trying Windows' own splitting.
+ pub fn split_paths<'a, S: IntoOsStr<'a>>(list: S) -> SplitPaths<'a>
+@@ -194,3 +215,3 @@
+ {
+-    SplitPaths { rest: Some(list.into_os_str().as_bytes()) }
++    SplitPaths { rest: list.into_os_str().as_bytes(), owes: true }
+ }
+@@ -199,3 +220,5 @@
+ pub struct SplitPaths<'a> {
+-    rest: Option<&'a [u8]>,
++    rest: &'a [u8],
++    /// A separator was taken by the last call, so this call gives a piece even if it is empty.
++    owes: bool,
+ }
+@@ -204,3 +227,4 @@
+     ghost Value = { Option (List ℕ) };
+-    ghost SplitPaths = { λ rest. specs.env.bytes_of rest };
++    // `owes` is not in the model: the clauses are Linux's (a colon splits), and nothing proves them for Windows.
++    ghost SplitPaths = { λ rest owes. specs.env.bytes_of (Some rest) };
+ }
+@@ -214,12 +238,30 @@
+     fn next(&mut self) -> Option<PathBuf> {
+-        let mut path = self.rest.take()?;
+-        if let Some((first, later)) = split_at_first(path, b':') {
+-            path = first;
+-            self.rest = Some(later);
+-        }
+-        Some(PathBuf::from(owned(path)))
+-    }
+-}
+-
+-/// Fails if a path has a colon.
++        let owed = self.owes;
++        self.owes = false;
++        let mut piece: Vec<u8> = Vec::new();
++        let mut in_quotes = false;
++        let mut at = 0;
++        let bytes = self.rest;
++        while at < bytes.len() {
++            let byte = bytes[at];
++            at += 1;
++            if byte == b'"' {
++                in_quotes = !in_quotes;
++            } else if byte == b';' && !in_quotes {
++                self.owes = true;
++                break;
++            } else {
++                piece.push(byte);
++            }
++        }
++        self.rest = bytes.split_at(at).1;
++        if !owed && piece.is_empty() {
++            return None;
++        }
++        Some(PathBuf::from(owned(piece.as_slice())))
++    }
++}
++
++/// Fails if a path has a double quote, which cannot be written in the list. A path with a semicolon is put in
++/// quotes.
+ #[partial]
+@@ -235,3 +277,3 @@
+         let text = path.as_ref();
+-        if text.as_bytes().contains(&b':') {
++        if text.as_bytes().contains(&b'"') {
+             return Err(JoinPathsError(()));
+@@ -239,4 +281,10 @@
+         list.push(separator);
+-        list.push(text);
+-        separator = ":";
++        if text.as_bytes().contains(&b';') {
++            list.push("\"");
++            list.push(text);
++            list.push("\"");
++        } else {
++            list.push(text);
++        }
++        separator = ";";
+     }
+@@ -252,3 +300,3 @@
+     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+-        f.write_message("path segment contains separator `:`")
++        f.write_message("path segment contains `\"`")
+     }

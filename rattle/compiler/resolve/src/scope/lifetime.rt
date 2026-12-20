@@ -12,7 +12,7 @@ use super::bound::OpenBound;
 use super::written::{Frame, Next, Task, call, done};
 use crate::Error;
 use crate::error::{Outcome, at};
-use crate::headers::check_abi;
+use crate::headers::function_abi;
 use crate::scope::Scope;
 use crate::terms::{add_bound_lifetimes, add_needed_lifetimes, function_type};
 use base::{SmallVec, Span, checked};
@@ -97,8 +97,9 @@ pub(crate) enum ArrowOf<'a> {
 #[derive(Clone, Copy)]
 pub(crate) struct FnModifiers {
     is_unsafe: bool,
-    /// Where `"C"` is written.
+    /// Where `"C"` or `"win64"` is written.
     abi: Option<Span>,
+    is_win64: bool,
     level: Option<Level>,
 }
 
@@ -108,14 +109,15 @@ impl FnModifiers {
         written: Option<LiteralToken<'_>>,
         level: Option<Level>,
     ) -> Outcome<Self> {
-        let mut abi = None;
+        let (mut abi, mut is_win64) = (None, false);
         if let Some(token) = written {
-            check_abi(token)?;
+            is_win64 = function_abi(token)?;
             abi = Some(token.span());
         }
         Ok(FnModifiers {
             is_unsafe,
             abi,
+            is_win64,
             level,
         })
     }
@@ -385,6 +387,7 @@ impl<'a> Scope<'a> {
                 FnModifiers {
                     is_unsafe,
                     abi,
+                    is_win64,
                     level,
                 },
             ) => {
@@ -392,7 +395,7 @@ impl<'a> Scope<'a> {
                 let head = Head::Function { binds, is_unsafe };
                 let function = function_type(types, output, inputs, head, level);
                 match abi {
-                    Some(span) => done(self.extern_pointer(types, span, function)?),
+                    Some(span) => done(self.extern_pointer(types, span, function, is_win64)?),
                     None => done(types.pointer_to(function)),
                 }
             }

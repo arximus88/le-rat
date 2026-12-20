@@ -1,5 +1,6 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
+# Modified by the Open Rattle contributors, 2026.
 
 # One limit on what the process holds: while a program's work runs on a thread of its own, the thread that waits for it looks at the process's resident memory and gives up past a limit; for a binary that runs antt, never for the kernel or the elaborator.
 [package]
@@ -7,8 +8,8 @@ name = "antt-meter"
 edition.workspace = true
 publish.workspace = true
 
-# on Windows the system calls that ask what the process and the machine hold (the one crate with such calls, which has unsafe code; this one forbids it)
-[target.'cfg(windows)'.dependencies]
+# on macOS and Windows the system calls that ask what the process and the machine hold (the one crate with such calls, which has unsafe code; this one forbids it)
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
 antt-process-sys = { path = "../antt-process-sys" }
 
 [lints]

@@ -1,0 +1,105 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The arguments and the environment, laid out the way `std::env` reads them.
+//!
+//! On Linux the loader hands a program its arguments and variables as strings and two lists of their addresses,
+//! and the runtime records six bounds (`core::operations::inputs`): the first argument, the first variable, the
+//! end of the strings, `argv`, `envp` and the end of the lists. `std::env` reads only those. Windows has one
+//! command line and one block, so this module builds the same picture from them, once, on first use, and records
+//! the bounds in the same place. `env.windows.rt` calls `ensure` before it reads them. If the runtime's entry
+//! has recorded bounds already (a later version may), nothing is built.
+//!
+//! The strings are UTF-8, each with its zero: the arguments, then the variables. The lists are 8-byte addresses
+//! ending with a null, `argv` and then `envp`. Nothing is freed: the memory is as long-lived as on Linux.
+//!
+//! Thread safety: the first caller takes ticket 0 and builds; the others wait until it says it is done.
+
+use core::ptr::NonNull;
+use core::sync::atomic::{AtomicU32, Ordering};
+use crate::intrinsics;
+use crate::os::windows::kernel32::Sleep;
+use crate::vec::Vec;
+use crate::os::windows::env::command_line;
+use crate::os::windows::env::environment::{self, layout};
+use crate::os::windows::wide::from_wide_lossy;
+
+static TICKETS: AtomicU32 = AtomicU32::new(0);
+static DONE: AtomicU32 = AtomicU32::new(0);
+
+type Bounds = [NonNull<u8>; 6];
+
+/// The arguments from the command line, as UTF-8.
+#[partial]
+#[unconfined]
+pub fn utf8_arguments() -> Vec<Vec<u8>> {
+    let mut result: Vec<Vec<u8>> = Vec::new();
+    for argument in command_line::arguments().as_slice() {
+        result.push(from_wide_lossy(argument.as_slice()));
+    }
+    result
+}
+
+#[partial]
+#[unconfined]
+fn build() {
+    let bounds: *mut Bounds = unsafe { intrinsics::retype(core::operations::inputs()) };
+    let recorded: *const u8 = unsafe { intrinsics::retype((*bounds)[0]) };
+    if intrinsics::addr(recorded) != 0 {
+        return;
+    }
+    let arguments = utf8_arguments();
+    let variables = environment::entries();
+    let laid = layout(&arguments, &variables);
+    let argument_size = {
+        let mut size = 0;
+        for argument in arguments.as_slice() {
+            size += argument.len() + 1;
+        }
+        size
+    };
+    let (start, length, _capacity) = unsafe { laid.strings.into_parts() };
+    let first: usize = unsafe { intrinsics::retype(start) };
+    // `argv`, a null, `envp`, a null.
+    let mut lists: Vec<usize> = Vec::with_capacity(laid.argument_offsets.len() + laid.variable_offsets.len() + 2);
+    for offset in laid.argument_offsets.as_slice() {
+        lists.push(first + *offset);
+    }
+    lists.push(0);
+    let envp_index = lists.len();
+    for offset in laid.variable_offsets.as_slice() {
+        lists.push(first + *offset);
+    }
+    lists.push(0);
+    let (list_start, list_length, _list_capacity) = unsafe { lists.into_parts() };
+    let list_first: usize = unsafe { intrinsics::retype(list_start) };
+    let record = |index: usize, address: usize| unsafe {
+        (*bounds)[index] = NonNull::new_unchecked(address as *mut u8);
+    };
+    record(1, first + argument_size);
+    record(2, first + length);
+    record(3, list_first);
+    record(4, list_first + 8 * envp_index);
+    record(5, list_first + 8 * list_length);
+    // The first bound last: it is what "built" means for a reader that does not wait.
+    record(0, first);
+}
+
+/// Builds the bounds if nobody has. Cheap after the first call.
+#[partial]
+#[unconfined]
+pub fn ensure() {
+    if DONE.load(Ordering::Acquire) == 1 {
+        return;
+    }
+    if TICKETS.fetch_add(1, Ordering::AcqRel) == 0 {
+        build();
+        DONE.store(1, Ordering::Release);
+        return;
+    }
+    // Not a spin: a thread of higher priority on the builder's processor would keep it from running. `Sleep(1)` gives
+    // the processor up (as the network part's start does).
+    while DONE.load(Ordering::Acquire) == 0 {
+        Sleep(1);
+    }
+}

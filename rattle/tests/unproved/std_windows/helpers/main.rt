@@ -1,0 +1,69 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Runs the plain code of `std::os::windows`: the UTF-8 and UTF-16 conversions of `wide.rt`, and the table of
+//! `error.rt`. The test script copies the two files to `os/windows/`, so that they are modules of this program as
+//! they are in `std`. The program gives them the two things that they import from outside: `vec`, and `kernel32`
+//! (in `os/windows.rt`) with a `GetLastError` that says that nothing failed. It returns the number of the first
+//! check that fails, and 0 if all pass.
+
+mod os;
+
+mod vec {
+    pub use std::vec::Vec;
+}
+
+use os::windows::{error, wide};
+
+fn main() -> u8 {
+    // U+00C4 (2 bytes), U+20AC (3 bytes), U+1D11E (4 bytes, a surrogate pair), then the zero.
+    let text = "Ä€𝄞";
+    let expected = [0x00C4u16, 0x20AC, 0xD834, 0xDD1E, 0];
+    match wide::to_wide(text.as_bytes()) {
+        Ok(units) if units.as_slice() == expected.as_slice() => {}
+        _ => return 1,
+    }
+    if wide::from_wide_lossy(&expected[..4]).as_slice() != text.as_bytes() {
+        return 2;
+    }
+    // Not UTF-8: a lone continuation byte, a cut sequence, an overlong 'A', an encoded surrogate, and U+110000.
+    let bad: [&[u8]; 5] = [&[0xFF], &[0xE2, 0x82], &[0xC1, 0x81], &[0xED, 0xA0, 0x80], &[0xF4, 0x90, 0x80, 0x80]];
+    let mut at = 0;
+    while at < bad.len() {
+        if wide::to_wide(bad[at]).is_ok() {
+            return 3;
+        }
+        at += 1;
+    }
+    // A zero byte inside would end the string early for Windows.
+    if wide::to_wide(&[0x61, 0x00, 0x62]).is_ok() {
+        return 4;
+    }
+    match wide::to_wide(&[]) {
+        Ok(units) if units.as_slice() == [0u16].as_slice() => {}
+        _ => return 5,
+    }
+    // A lone surrogate, either half, is U+FFFD (EF BF BD), and a pair that is cut does not eat the next unit.
+    if wide::from_wide_lossy(&[0xD834, 0x61]).as_slice() != [0xEF, 0xBF, 0xBD, 0x61].as_slice() {
+        return 6;
+    }
+    if wide::from_wide_lossy(&[0xDD1E]).as_slice() != [0xEF, 0xBF, 0xBD].as_slice() {
+        return 7;
+    }
+    let zero_ended = [0x61u16, 0x62, 0, 0x63];
+    if unsafe { wide::length_of(zero_ended.as_ptr()) } != 2 {
+        return 8;
+    }
+    // Rows of the error table: not found, exists, access denied, a code that is not in it, and one that is not an error.
+    if error::errno_of(2) != error::ENOENT || error::errno_of(183) != error::EEXIST || error::errno_of(5) != error::EACCES {
+        return 9;
+    }
+    if error::errno_of(123456) != error::EIO || error::errno_of(0) != error::EIO {
+        return 10;
+    }
+    // `fail` is minus the errno of GetLastError, which is 0 here.
+    if error::fail() != -(error::EIO as isize) {
+        return 11;
+    }
+    0
+}

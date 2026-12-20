@@ -1,0 +1,167 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The numbers that Windows' functions take and give, as the Windows SDK's headers (10.0.22621.0) define them.
+//! `check.py` in `windows-sdk/` compares every value with the header. A name is in the SDK's spelling, which is why
+//! some are not in upper case (`FileBasicInfo` is `FILE_INFO_BY_HANDLE_CLASS`'s member).
+
+// ---- general
+pub const INFINITE: u32 = 0xFFFFFFFF;
+pub const INVALID_HANDLE_VALUE: usize = 0xFFFFFFFFFFFFFFFF;
+pub const STD_INPUT_HANDLE: u32 = 0xFFFFFFF6;
+pub const STD_OUTPUT_HANDLE: u32 = 0xFFFFFFF5;
+pub const STD_ERROR_HANDLE: u32 = 0xFFFFFFF4;
+pub const WAIT_OBJECT_0: u32 = 0;
+pub const CREATE_WAITABLE_TIMER_HIGH_RESOLUTION: u32 = 2;
+pub const TIMER_ALL_ACCESS: u32 = 0x1F0003;
+
+// ---- files
+pub const FILE_READ_ATTRIBUTES: u32 = 0x80;
+pub const DELETE: u32 = 0x10000;
+pub const FILE_SHARE_READ: u32 = 1;
+pub const FILE_SHARE_WRITE: u32 = 2;
+pub const FILE_SHARE_DELETE: u32 = 4;
+pub const CREATE_NEW: u32 = 1;
+pub const CREATE_ALWAYS: u32 = 2;
+pub const OPEN_EXISTING: u32 = 3;
+pub const OPEN_ALWAYS: u32 = 4;
+pub const TRUNCATE_EXISTING: u32 = 5;
+pub const FILE_ATTRIBUTE_READONLY: u32 = 1;
+pub const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+pub const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
+pub const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+pub const INVALID_FILE_ATTRIBUTES: u32 = 0xFFFFFFFF;
+pub const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x2000000;
+pub const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x200000;
+pub const FILE_BEGIN: u32 = 0;
+pub const FILE_CURRENT: u32 = 1;
+pub const FILE_END: u32 = 2;
+pub const MOVEFILE_REPLACE_EXISTING: u32 = 1;
+pub const LOCKFILE_EXCLUSIVE_LOCK: u32 = 2;
+pub const LOCKFILE_FAIL_IMMEDIATELY: u32 = 1;
+pub const SYMBOLIC_LINK_FLAG_DIRECTORY: u32 = 1;
+pub const SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE: u32 = 2;
+pub const DUPLICATE_SAME_ACCESS: u32 = 2;
+pub const FILE_TYPE_UNKNOWN: u32 = 0;
+pub const FILE_TYPE_DISK: u32 = 1;
+pub const FILE_TYPE_CHAR: u32 = 2;
+pub const FILE_TYPE_PIPE: u32 = 3;
+pub const FileBasicInfo: u32 = 0;
+pub const FileDispositionInfo: u32 = 4;
+pub const FileIdBothDirectoryInfo: u32 = 0xA;
+pub const FileDispositionInfoEx: u32 = 0x15;
+pub const FileRenameInfoEx: u32 = 0x16;
+pub const FSCTL_GET_REPARSE_POINT: u32 = 0x900A8;
+pub const IO_REPARSE_TAG_SYMLINK: u32 = 0xA000000C;
+pub const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA0000003;
+pub const MAXIMUM_REPARSE_DATA_BUFFER_SIZE: usize = 0x4000;
+
+// ---- Win32 error codes
+pub const ERROR_SUCCESS: u32 = 0;
+pub const ERROR_ACCESS_DENIED: u32 = 5;
+pub const ERROR_NO_MORE_FILES: u32 = 0x12;
+pub const ERROR_HANDLE_EOF: u32 = 0x26;
+pub const ERROR_BROKEN_PIPE: u32 = 0x6D;
+pub const ERROR_INSUFFICIENT_BUFFER: u32 = 0x7A;
+pub const ERROR_MORE_DATA: u32 = 0xEA;
+
+// ---- Winsock (`ws2_32.rt`). A number is the SDK's (`winsock2.h`, `ws2def.h`, `ws2ipdef.h`, `mswsock.h`), and many
+// differ from Linux's: `AF_INET6` is 23 (Linux 10), `SOL_SOCKET` is 0xFFFF (Linux 1), and an option's number is
+// its own (`SO_RCVBUF` is 0x1002, Linux 8). An option or level is an `int`, as the pages give it to `setsockopt`.
+pub const WINSOCK_VERSION: u16 = 0x202;
+pub const INVALID_SOCKET: usize = 0xFFFFFFFFFFFFFFFF;
+pub const SOCKET_ERROR: i32 = -1;
+pub const SOMAXCONN: i32 = 0x7FFFFFFF;
+pub const WSA_FLAG_OVERLAPPED: u32 = 1;
+pub const WSA_FLAG_NO_HANDLE_INHERIT: u32 = 0x80;
+pub const AF_UNSPEC: i32 = 0;
+pub const AF_UNIX: i32 = 1;
+pub const AF_INET: i32 = 2;
+pub const AF_INET6: i32 = 23;
+pub const SOCK_STREAM: i32 = 1;
+pub const SOCK_DGRAM: i32 = 2;
+pub const IPPROTO_IP: i32 = 0;
+pub const IPPROTO_TCP: i32 = 6;
+pub const IPPROTO_IPV6: i32 = 41;
+pub const MSG_OOB: i32 = 1;
+pub const MSG_PEEK: i32 = 2;
+pub const MSG_DONTROUTE: i32 = 4;
+pub const SD_RECEIVE: i32 = 0;
+pub const SD_SEND: i32 = 1;
+pub const SD_BOTH: i32 = 2;
+
+// ---- Winsock: options (`setsockopt` and `getsockopt`). `SO_EXCLUSIVEADDRUSE` is `~SO_REUSEADDR`, and what `std`'s
+// `reuseaddr` becomes on Windows: `SO_REUSEADDR` there lets another socket take the port.
+pub const SOL_SOCKET: i32 = 0xFFFF;
+pub const SO_EXCLUSIVEADDRUSE: i32 = -5;
+pub const SO_KEEPALIVE: i32 = 8;
+pub const SO_BROADCAST: i32 = 0x20;
+pub const SO_LINGER: i32 = 0x80;
+pub const SO_RCVBUF: i32 = 0x1002;
+pub const SO_SNDBUF: i32 = 0x1001;
+pub const SO_RCVTIMEO: i32 = 0x1006;
+pub const SO_SNDTIMEO: i32 = 0x1005;
+pub const SO_ERROR: i32 = 0x1007;
+pub const SO_TYPE: i32 = 0x1008;
+pub const TCP_NODELAY: i32 = 1;
+pub const TCP_KEEPIDLE: i32 = 3;
+pub const TCP_KEEPCNT: i32 = 16;
+pub const TCP_KEEPINTVL: i32 = 17;
+pub const IP_TTL: i32 = 4;
+pub const IP_MULTICAST_TTL: i32 = 10;
+pub const IP_MULTICAST_LOOP: i32 = 11;
+pub const IP_ADD_MEMBERSHIP: i32 = 12;
+pub const IP_DROP_MEMBERSHIP: i32 = 13;
+pub const IPV6_UNICAST_HOPS: i32 = 4;
+pub const IPV6_MULTICAST_HOPS: i32 = 10;
+pub const IPV6_MULTICAST_LOOP: i32 = 11;
+pub const IPV6_ADD_MEMBERSHIP: i32 = 12;
+pub const IPV6_DROP_MEMBERSHIP: i32 = 13;
+pub const IPV6_V6ONLY: i32 = 27;
+
+// ---- Winsock: control codes. `FIONBIO` is a `long` in the header (negative as one): the bits are what count.
+pub const FIONBIO: u32 = 0x8004667E;
+pub const SIO_UDP_CONNRESET: u32 = 0x9800000C;
+
+// ---- Winsock: `WSAPOLLFD`'s `events` and `revents`. Not Linux's bits: `POLLIN` there is 1 and `POLLOUT` is 4.
+pub const POLLRDNORM: i16 = 0x100;
+pub const POLLRDBAND: i16 = 0x200;
+pub const POLLWRNORM: i16 = 0x10;
+pub const POLLERR: i16 = 1;
+pub const POLLHUP: i16 = 2;
+pub const POLLNVAL: i16 = 4;
+
+// ---- Winsock: what `WSAGetLastError` gives (the numbers 10000 and up; a Win32 code is below them).
+pub const WSAEINTR: i32 = 10004;
+pub const WSAEBADF: i32 = 10009;
+pub const WSAEACCES: i32 = 10013;
+pub const WSAEFAULT: i32 = 10014;
+pub const WSAEINVAL: i32 = 10022;
+pub const WSAEMFILE: i32 = 10024;
+pub const WSAEWOULDBLOCK: i32 = 10035;
+pub const WSAEINPROGRESS: i32 = 10036;
+pub const WSAEALREADY: i32 = 10037;
+pub const WSAENOTSOCK: i32 = 10038;
+pub const WSAEDESTADDRREQ: i32 = 10039;
+pub const WSAEMSGSIZE: i32 = 10040;
+pub const WSAEPROTOTYPE: i32 = 10041;
+pub const WSAENOPROTOOPT: i32 = 10042;
+pub const WSAEPROTONOSUPPORT: i32 = 10043;
+pub const WSAEOPNOTSUPP: i32 = 10045;
+pub const WSAEAFNOSUPPORT: i32 = 10047;
+pub const WSAEADDRINUSE: i32 = 10048;
+pub const WSAEADDRNOTAVAIL: i32 = 10049;
+pub const WSAENETDOWN: i32 = 10050;
+pub const WSAENETUNREACH: i32 = 10051;
+pub const WSAECONNABORTED: i32 = 10053;
+pub const WSAECONNRESET: i32 = 10054;
+pub const WSAENOBUFS: i32 = 10055;
+pub const WSAEISCONN: i32 = 10056;
+pub const WSAENOTCONN: i32 = 10057;
+pub const WSAESHUTDOWN: i32 = 10058;
+pub const WSAETIMEDOUT: i32 = 10060;
+pub const WSAECONNREFUSED: i32 = 10061;
+pub const WSAEHOSTUNREACH: i32 = 10065;
+
+// ---- `iphlpapi.rt`: the code that `GetNetworkParams` gives when its buffer is short (a Win32 code)
+pub const ERROR_BUFFER_OVERFLOW: u32 = 111;

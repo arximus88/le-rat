@@ -1,0 +1,137 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Windows' errors, as the Linux numbers that `std` expects. `std`'s calls answer a count, or minus an errno from 1
+//! to 4095. A Windows function answers `FALSE` and leaves a code for `GetLastError`. `errno_of` is the table from
+//! that code to the errno.
+//!
+//! The table follows Rust's `decode_error_kind` for Windows where that has a kind, and Microsoft's words for the
+//! code where it does not ("System Error Codes", `win32/debug/system-error-codes--0-499-` and the pages after it).
+//! A code that is not here is `EIO` (5). The numbers of the `E` constants are Linux's (`asm-generic/errno-base.h`
+//! and `errno.h`), and `check.py` in `windows-sdk/` compares them with a Linux host's. It also compares each code of the
+//! table with the number of the name that the comment above its arm gives, in the Windows SDK's `winerror.h`.
+//! Winsock's codes (10000 and up) are not here yet: the part of the layer that needs them adds them.
+
+use crate::os::windows::kernel32::GetLastError;
+
+pub const EPERM: u16 = 1;
+pub const ENOENT: u16 = 2;
+pub const EIO: u16 = 5;
+pub const ENOEXEC: u16 = 8;
+pub const EBADF: u16 = 9;
+pub const EAGAIN: u16 = 11;
+pub const ENOMEM: u16 = 12;
+pub const EACCES: u16 = 13;
+pub const EFAULT: u16 = 14;
+pub const EBUSY: u16 = 16;
+pub const EEXIST: u16 = 17;
+pub const EXDEV: u16 = 18;
+pub const ENODEV: u16 = 19;
+pub const ENOTDIR: u16 = 20;
+pub const EISDIR: u16 = 21;
+pub const EINVAL: u16 = 22;
+pub const EMFILE: u16 = 24;
+pub const EFBIG: u16 = 27;
+pub const ENOSPC: u16 = 28;
+pub const ESPIPE: u16 = 29;
+pub const EROFS: u16 = 30;
+pub const EPIPE: u16 = 32;
+pub const ERANGE: u16 = 34;
+pub const ENAMETOOLONG: u16 = 36;
+pub const ENOSYS: u16 = 38;
+pub const ENOTEMPTY: u16 = 39;
+pub const ELOOP: u16 = 40;
+pub const EOPNOTSUPP: u16 = 95;
+pub const ENETUNREACH: u16 = 101;
+pub const ETIMEDOUT: u16 = 110;
+pub const EHOSTUNREACH: u16 = 113;
+pub const EINPROGRESS: u16 = 115;
+pub const ECANCELED: u16 = 125;
+
+/// The Linux errno for a Win32 error code. Above each arm, the names in `winerror.h` of its codes, in order:
+/// `check.py` compares them. `ERROR_SUCCESS` (0), `ERROR_NO_MORE_FILES` (18), `ERROR_HANDLE_EOF` (38) and
+/// `ERROR_MORE_DATA` (234) are not errors: the caller handles them before it asks (an end of a listing or file is a
+/// count of 0). Asked anyway, they give `EIO`.
+#[partial]
+#[unconfined]
+pub fn errno_of(code: u32) -> u16 {
+    match code {
+        // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_INVALID_DRIVE, ERROR_BAD_NETPATH,
+        // ERROR_BAD_NET_NAME, ERROR_NOT_FOUND
+        2 | 3 | 15 | 53 | 67 | 1168 => ENOENT,
+        // ERROR_INVALID_FUNCTION, ERROR_INVALID_DATA
+        1 | 13 => EINVAL,
+        // ERROR_TOO_MANY_OPEN_FILES
+        4 => EMFILE,
+        // ERROR_ACCESS_DENIED, ERROR_CANT_ACCESS_FILE
+        5 | 1920 => EACCES,
+        // ERROR_INVALID_HANDLE
+        6 => EBADF,
+        // ERROR_NOT_ENOUGH_MEMORY, ERROR_OUTOFMEMORY
+        8 | 14 => ENOMEM,
+        // ERROR_CURRENT_DIRECTORY, ERROR_SHARING_VIOLATION, ERROR_BUSY, ERROR_LOCKED, ERROR_PIPE_BUSY
+        16 | 32 | 170 | 212 | 231 => EBUSY,
+        // ERROR_NOT_SAME_DEVICE
+        17 => EXDEV,
+        // ERROR_WRITE_PROTECT
+        19 => EROFS,
+        // ERROR_NOT_READY
+        21 => ENODEV,
+        // ERROR_LOCK_VIOLATION
+        33 => EAGAIN,
+        // ERROR_NOT_SUPPORTED
+        50 => EOPNOTSUPP,
+        // ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS
+        80 | 183 => EEXIST,
+        // ERROR_INVALID_PARAMETER, ERROR_INVALID_NAME, ERROR_NEGATIVE_SEEK, ERROR_BAD_PATHNAME,
+        // ERROR_NOT_A_REPARSE_POINT
+        87 | 123 | 131 | 161 | 4390 => EINVAL,
+        // ERROR_BROKEN_PIPE, ERROR_NO_DATA, ERROR_PIPE_NOT_CONNECTED
+        109 | 232 | 233 => EPIPE,
+        // ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL
+        39 | 112 => ENOSPC,
+        // ERROR_SEEK_ON_DEVICE
+        132 => ESPIPE,
+        // ERROR_CALL_NOT_IMPLEMENTED
+        120 => ENOSYS,
+        // ERROR_SEM_TIMEOUT, ERROR_TIMEOUT
+        121 | 1460 => ETIMEDOUT,
+        // ERROR_INSUFFICIENT_BUFFER, ERROR_ARITHMETIC_OVERFLOW
+        122 | 534 => ERANGE,
+        // ERROR_DIR_NOT_EMPTY
+        145 => ENOTEMPTY,
+        // ERROR_BAD_EXE_FORMAT
+        193 => ENOEXEC,
+        // ERROR_FILENAME_EXCED_RANGE
+        206 => ENAMETOOLONG,
+        // ERROR_FILE_TOO_LARGE
+        223 => EFBIG,
+        // ERROR_DIRECTORY
+        267 => ENOTDIR,
+        // ERROR_DIRECTORY_NOT_SUPPORTED
+        336 => EISDIR,
+        // ERROR_INVALID_ADDRESS
+        487 => EFAULT,
+        // ERROR_STOPPED_ON_SYMLINK, ERROR_CANT_RESOLVE_FILENAME
+        681 | 1921 => ELOOP,
+        // ERROR_OPERATION_ABORTED
+        995 => ECANCELED,
+        // ERROR_IO_PENDING
+        997 => EINPROGRESS,
+        // ERROR_NETWORK_UNREACHABLE
+        1231 => ENETUNREACH,
+        // ERROR_HOST_UNREACHABLE
+        1232 => EHOSTUNREACH,
+        // ERROR_PRIVILEGE_NOT_HELD
+        1314 => EPERM,
+        _ => EIO,
+    }
+}
+
+/// What a failed Win32 call answers in the Linux way: minus the errno of `GetLastError`. Call it right after the
+/// failing call, with nothing between.
+#[partial]
+#[unconfined]
+pub fn fail() -> isize {
+    -(errno_of(GetLastError()) as isize)
+}

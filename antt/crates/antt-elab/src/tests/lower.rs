@@ -1005,8 +1005,7 @@ fn the_cores_rules_catch_no_unwind() {
                 .is_ok_and(|it| it.contains("catch(") || it.contains("catch_unwind("))
             {
                 out.push(
-                    path.display()
-                        .to_string()
+                    crate::tests::slashed(&path.display().to_string())
                         .rsplit_once("src/")
                         .expect("under src")
                         .1

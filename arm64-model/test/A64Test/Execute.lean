@@ -95,16 +95,16 @@ def s5 : State :=
 theorem ldrUnmappedReadsZero :
     check (runN 2 s5) (fun s => readReg s 2 == 0) = true := by decide
 
--- MOVZ X31, #5 is discarded and X31 reads as zero, so ADD X0, X31, #1
--- gives X0 = 1.
+-- MOVZ X31, #5 is discarded and X31 reads as zero, so ADD X0, X31, X31
+-- (shifted register, where 31 is XZR) gives X0 = 0 even with SP = 100.
 def s6 : State :=
-  (initSt 0)
+  { initSt 0 with sp := 100 }
   |> withCode 0 (encode (.movZ 31 5 0))
-  |> withCode 4 (encode (.addImm 0 31 1))
+  |> withCode 4 (encode (.addReg 0 31 31 0))
 
 theorem xzrTest :
-    check (runN 2 s6) (fun s => (readReg s 0 == 1) && (readReg s 31 == 0)) = true :=
-  by decide
+    check (runN 2 s6) (fun s => (readReg s 0 == 0) && (readReg s 31 == 0) && (s.sp == 100)) =
+      true := by decide
 
 -- BL #8 links X30 = 4 and branches to 8; RET X30 returns to 4.
 def s7 : State :=

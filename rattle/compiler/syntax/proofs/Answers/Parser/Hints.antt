@@ -18,7 +18,7 @@ from std.Path use refl
 pub parser-hints-after_hints-returns-then-not-skip_hint-clause-rest :
     goal.parser-hints-after_hints-returns-then-not-skip_hint-clause-rest-goal
 parser-hints-after_hints-returns-then-not-skip_hint-clause-rest known = grind_qf (
-    after_hints_step (MAX_FILE_BYTES - known.loop-end.for-counter) known.args.is_closure
+    after_hints_step (MAX_FILE_BYTES - known.loop-end.for-counter) known.args.is_closure known.args.inner_only
       known.loop-end.end.rest)
 
 pub parser-hints-after_hints-loop-end-preserved :
@@ -28,14 +28,14 @@ parser-hints-after_hints-loop-end-preserved known =
       starts = omega;
       stays = grind_qf;
       holds = grind_qf (
-          after_hints_step (MAX_FILE_BYTES - known.loop-end.for-counter) known.args.is_closure
+          after_hints_step (MAX_FILE_BYTES - known.loop-end.for-counter) known.args.is_closure known.args.inner_only
             known.loop-end.end.rest);
     })
 
 pub parser-hints-after_hints-returns-clause-rest :
     goal.parser-hints-after_hints-returns-clause-rest-goal
 parser-hints-after_hints-returns-clause-rest known = grind_qf (
-    after_hints_step (MAX_FILE_BYTES - known.loop-end.for-counter) known.args.is_closure
+    after_hints_step (MAX_FILE_BYTES - known.loop-end.for-counter) known.args.is_closure known.args.inner_only
       known.loop-end.end.rest)
 
 pub parser-hints-at_hinted_call-returns : goal.parser-hints-at_hinted_call-returns-goal
@@ -85,10 +85,10 @@ unfolding after_hint
 parser-hints-skip_hint-returns-then-not-is_at-clause-rest known =
     bridge.but known.args.tokens.new (simp known.end-tokens (grind_qf, refl))
 
-pub parser-hints-skip_hint-returns-then-not-is_at-2-clause-rest :
-    goal.parser-hints-skip_hint-returns-then-not-is_at-2-clause-rest-goal
+pub parser-hints-skip_hint-returns-then-not-is_second-clause-rest :
+    goal.parser-hints-skip_hint-returns-then-not-is_second-clause-rest-goal
 unfolding after_hint
-parser-hints-skip_hint-returns-then-not-is_at-2-clause-rest known =
+parser-hints-skip_hint-returns-then-not-is_second-clause-rest known =
     bridge.but known.args.tokens.new (simp known.end-tokens (grind_qf, refl))
 
 pub parser-hints-skip_hint-returns-clause-rest :

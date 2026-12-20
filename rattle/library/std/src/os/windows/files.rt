@@ -1,0 +1,29 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `read` and `write`, the two calls of the files part that the standard streams need. This pull request has no
+//! `openat`, so the only descriptors that exist are 0, 1 and 2, and these two send them to `streams`. Any other number
+//! is no descriptor: `EBADF`. The pull request that brings files replaces this file with the whole part.
+
+use crate::os::windows::error::EBADF;
+use crate::os::windows::streams::{stream_read, stream_write};
+
+#[partial]
+#[unconfined]
+pub unsafe fn read(file: u32, buffer: *mut u8, size: usize) -> isize {
+    if file <= 2 {
+        unsafe { stream_read(file, buffer, size) }
+    } else {
+        -(EBADF as isize)
+    }
+}
+
+#[partial]
+#[unconfined]
+pub unsafe fn write(file: u32, bytes: *const u8, size: usize) -> isize {
+    if file <= 2 {
+        unsafe { stream_write(file, bytes, size) }
+    } else {
+        -(EBADF as isize)
+    }
+}

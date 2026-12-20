@@ -1,0 +1,315 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// Calls between Rattle and functions that follow Microsoft's x64 calling convention, in both directions.
+
+mod extra;
+mod kept;
+mod many;
+mod probe;
+mod variadic;
+mod pointers;
+mod sizes;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct S1 { a: u8 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct S2 { a: u16 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct S3 { a: u8, b: u8, c: u8 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct S4 { a: u32 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct S8 { a: u32, b: u32 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct S16 { a: u64, b: u64 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct S24 { a: u64, b: u64, c: u64 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct D16 { x: f64, y: f64 }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct F8 { x: f32, y: f32 }
+
+unsafe extern "win64" {
+    safe fn ints0() -> u64;
+    safe fn ints1(a: u64) -> u64;
+    safe fn ints2(a: u64, b: u64) -> u64;
+    safe fn ints3(a: u64, b: u64, c: u64) -> u64;
+    safe fn ints4(a: u64, b: u64, c: u64, d: u64) -> u64;
+    safe fn ints5(a: u64, b: u64, c: u64, d: u64, e: u64) -> u64;
+    safe fn ints6(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> u64;
+    safe fn ints7(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64) -> u64;
+    safe fn ints8(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64) -> u64;
+    safe fn narrow(a: i8, b: u8, c: i16, d: u16, e: i32, f: u32, g: bool) -> i64;
+    safe fn mixed(a: u32, b: f64, c: u8, d: f32, e: i64, f: f64, g: i16, h: f64) -> f64;
+    safe fn mixed2(a: u64, b: u64, c: u64, d: u64, e: f32, f: f64, g: f32) -> f64;
+    safe fn floats4(a: f32, b: f32, c: f32, d: f32) -> f32;
+    safe fn doubles8(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64) -> f64;
+    safe fn take_s1(s: S1) -> u64;
+    safe fn take_s2(s: S2) -> u64;
+    safe fn take_s3(s: S3) -> u64;
+    safe fn take_s4(s: S4) -> u64;
+    safe fn take_s8(s: S8) -> u64;
+    safe fn take_s16(s: S16) -> u64;
+    safe fn take_s24(s: S24) -> u64;
+    safe fn take_d16(s: D16) -> f64;
+    safe fn take_f8(s: F8) -> f64;
+    safe fn take_many(a: u64, s3: S3, b: u64, s16: S16, c: u64, s8: S8, s24: S24, d: u64) -> u64;
+    safe fn take_wide(a: u64, b: u64, c: u64, s16: S16, other: S16) -> u64;
+    safe fn make_s1(a: u64) -> S1;
+    safe fn make_s2(a: u64) -> S2;
+    safe fn make_s3(a: u64, b: u64, c: u64) -> S3;
+    safe fn make_s4(a: u64) -> S4;
+    safe fn make_s8(a: u64, b: u64) -> S8;
+    safe fn make_s16(a: u64, b: u64) -> S16;
+    safe fn make_s24(a: u64, b: u64, c: u64) -> S24;
+    safe fn make_d16(x: f64, y: f64) -> D16;
+    safe fn make_f8(x: f32, y: f32) -> F8;
+    safe fn make_s16_late(a: u64, b: u64, c: u64, d: u64, e: u64) -> S16;
+    safe fn is_even(a: u64) -> bool;
+    safe fn byte_of(a: u64) -> u8;
+    safe fn total(start: *const u32, length: usize) -> u64;
+    safe fn clobber_everything(x: u64) -> u64;
+    safe fn c_nested(depth: u64) -> u64;
+    safe fn call_exports() -> u64;
+    safe fn call_sizes() -> u64;
+    safe fn call_extra() -> u64;
+}
+
+unsafe extern "C" {
+    safe fn preserved_by(which: i32) -> u64;
+}
+
+// ---- What C calls, which has to answer as the C functions above do. ----
+
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_ints0() -> u64 { 7 }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_ints1(a: u64) -> u64 { a }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_ints2(a: u64, b: u64) -> u64 { a + 10 * b }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_ints3(a: u64, b: u64, c: u64) -> u64 { a + 10 * b + 100 * c }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_ints4(a: u64, b: u64, c: u64, d: u64) -> u64 { a + 10 * b + 100 * c + 1000 * d }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_ints5(a: u64, b: u64, c: u64, d: u64, e: u64) -> u64 {
+    a + 10 * b + 100 * c + 1000 * d + 10000 * e
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_ints6(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> u64 {
+    a + 10 * b + 100 * c + 1000 * d + 10000 * e + 100000 * f
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_ints7(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64) -> u64 {
+    a + 10 * b + 100 * c + 1000 * d + 10000 * e + 100000 * f + 1000000 * g
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_ints8(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64) -> u64 {
+    a + 10 * b + 100 * c + 1000 * d + 10000 * e + 100000 * f + 1000000 * g + 10000000 * h
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_narrow(a: i8, b: u8, c: i16, d: u16, e: i32, f: u32, g: bool) -> i64 {
+    a as i64 + 2 * b as i64 + 3 * c as i64 + 4 * d as i64 + 5 * e as i64 + 6 * f as i64 + 7 * g as i64
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_mixed(a: u32, b: f64, c: u8, d: f32, e: i64, f: f64, g: i16, h: f64) -> f64 {
+    a as f64 + b * 10.0 + c as f64 * 100.0 + d as f64 * 1000.0 + e as f64 * 10000.0 + f * 100000.0
+        + g as f64 * 1000000.0 + h * 10000000.0
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_mixed2(a: u64, b: u64, c: u64, d: u64, e: f32, f: f64, g: f32) -> f64 {
+    (a + 10 * b + 100 * c + 1000 * d) as f64 + e as f64 * 10000.0 + f * 100000.0 + g as f64 * 1000000.0
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_floats4(a: f32, b: f32, c: f32, d: f32) -> f32 { a + 10.0 * b + 100.0 * c + 1000.0 * d }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_doubles8(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64) -> f64 {
+    a + 10.0 * b + 100.0 * c + 1000.0 * d + 10000.0 * e + 100000.0 * f + 1000000.0 * g + 10000000.0 * h
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_s1(s: S1) -> u64 { s.a as u64 }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_s2(s: S2) -> u64 { s.a as u64 }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_s3(s: S3) -> u64 { s.a as u64 + 10 * s.b as u64 + 100 * s.c as u64 }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_s4(s: S4) -> u64 { s.a as u64 }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_s8(s: S8) -> u64 { s.a as u64 + 10 * s.b as u64 }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_s16(s: S16) -> u64 { s.a + 10 * s.b }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_s24(s: S24) -> u64 { s.a + 10 * s.b + 100 * s.c }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_d16(s: D16) -> f64 { s.x + 10.0 * s.y }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_f8(s: F8) -> f64 { s.x as f64 + 10.0 * s.y as f64 }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_many(a: u64, s3: S3, b: u64, s16: S16, c: u64, s8: S8, s24: S24, d: u64) -> u64 {
+    // The callee's copy is its own: a change to it can't reach the caller's value.
+    let mut s16 = s16;
+    s16.a += 1000;
+    a + 10 * b + 100 * c + 1000 * d + s3.a as u64 * 10000 + s3.c as u64 * 100000 + s16.b * 1000000
+        + s8.b as u64 * 10000000 + s24.c * 100000000 + (s16.a - 1000) * 1000000000
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_wide(a: u64, b: u64, c: u64, s16: S16, other: S16) -> u64 {
+    a + 10 * b + 100 * c + 1000 * s16.a + 10000 * s16.b + 100000 * other.a + 1000000 * other.b
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_s1(a: u64) -> S1 { S1 { a: a as u8 } }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_s2(a: u64) -> S2 { S2 { a: a as u16 } }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_s3(a: u64, b: u64, c: u64) -> S3 { S3 { a: a as u8, b: b as u8, c: c as u8 } }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_s4(a: u64) -> S4 { S4 { a: a as u32 } }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_s8(a: u64, b: u64) -> S8 { S8 { a: a as u32, b: b as u32 } }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_s16(a: u64, b: u64) -> S16 { S16 { a, b } }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_s24(a: u64, b: u64, c: u64) -> S24 { S24 { a, b, c } }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_d16(x: f64, y: f64) -> D16 { D16 { x, y } }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_f8(x: f32, y: f32) -> F8 { F8 { x, y } }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_s16_late(a: u64, b: u64, c: u64, d: u64, e: u64) -> S16 {
+    S16 { a: a + b + c, b: d + 10 * e }
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_is_even(a: u64) -> bool { a % 2 == 0 }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_byte_of(a: u64) -> u8 { a as u8 }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_total(start: *const u32, length: usize) -> u64 {
+    let mut sum = 0;
+    let mut i = 0;
+    while i < length {
+        sum += unsafe { *start.add(i) } as u64;
+        i += 1;
+    }
+    sum
+}
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_probe(x: u64) -> u64 { x + 1 }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_nested(depth: u64) -> u64 { 1 + c_nested(depth) }
+
+// ---- Rattle calls C. ----
+
+fn check(name: &str, found: u64, wanted: u64, failures: &mut u32) {
+    if std::env::var("TRACE").is_ok() { println!("ok {}", name); }
+    if found != wanted {
+        println!("Rattle: {}: found {}, wanted {}", name, found, wanted);
+        *failures += 1;
+    }
+}
+
+fn check_f(name: &str, found: f64, wanted: f64, failures: &mut u32) {
+    if found != wanted {
+        println!("Rattle: {}: found {}, wanted {}", name, found, wanted);
+        *failures += 1;
+    }
+}
+
+fn main() -> u8 {
+    let mut failures = 0;
+    let f = &mut failures;
+    check("ints0", ints0(), 7, f);
+    check("ints1", ints1(1), 1, f);
+    check("ints2", ints2(1, 2), 21, f);
+    check("ints3", ints3(1, 2, 3), 321, f);
+    check("ints4", ints4(1, 2, 3, 4), 4321, f);
+    check("ints5", ints5(1, 2, 3, 4, 5), 54321, f);
+    check("ints6", ints6(1, 2, 3, 4, 5, 6), 654321, f);
+    check("ints7", ints7(1, 2, 3, 4, 5, 6, 7), 7654321, f);
+    check("ints8", ints8(1, 2, 3, 4, 5, 6, 7, 8), 87654321, f);
+    check("narrow", narrow(-3, 200, -1000, 60000, -100000, 4000000000, true) as u64,
+          (-3i64 + 2 * 200 + 3 * -1000 + 4 * 60000 + 5 * -100000 + 6 * 4000000000i64 + 7) as u64, f);
+    check_f("mixed", mixed(1, 2.0, 3, 4.0, 5, 6.0, 7, 8.0), 87654321.0, f);
+    check_f("mixed2", mixed2(1, 2, 3, 4, 5.0, 6.0, 7.0), 7654321.0, f);
+    check_f("floats4", floats4(1.0, 2.0, 3.0, 4.0) as f64, 4321.0, f);
+    check_f("doubles8", doubles8(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0), 87654321.0, f);
+    check("take_s1", take_s1(S1 { a: 201 }), 201, f);
+    check("take_s2", take_s2(S2 { a: 60001 }), 60001, f);
+    check("take_s3", take_s3(S3 { a: 1, b: 2, c: 3 }), 321, f);
+    check("take_s4", take_s4(S4 { a: 4000000001 }), 4000000001, f);
+    check("take_s8", take_s8(S8 { a: 5, b: 6 }), 65, f);
+    check("take_s16", take_s16(S16 { a: 5, b: 6 }), 65, f);
+    check("take_s24", take_s24(S24 { a: 1, b: 2, c: 3 }), 321, f);
+    check_f("take_d16", take_d16(D16 { x: 1.0, y: 2.0 }), 21.0, f);
+    check_f("take_f8", take_f8(F8 { x: 1.0, y: 2.0 }), 21.0, f);
+    let s16 = S16 { a: 6, b: 7 };
+    check("take_many", take_many(1, S3 { a: 2, b: 3, c: 4 }, 5, s16, 8, S8 { a: 9, b: 1 }, S24 { a: 2, b: 3, c: 4 }, 5),
+          1 + 50 + 800 + 5000 + 20000 + 400000 + 7000000 + 10000000 + 400000000 + 6000000000, f);
+    check("take_many keeps ours", s16.a, 6, f);
+    check("take_wide", take_wide(1, 2, 3, S16 { a: 4, b: 5 }, S16 { a: 6, b: 7 }), 7654321, f);
+    check("make_s1", make_s1(201).a as u64, 201, f);
+    check("make_s2", make_s2(60001).a as u64, 60001, f);
+    let s3 = make_s3(1, 2, 3);
+    check("make_s3", s3.a as u64 + 10 * s3.b as u64 + 100 * s3.c as u64, 321, f);
+    check("make_s4", make_s4(4000000001).a as u64, 4000000001, f);
+    let s8 = make_s8(5, 6);
+    check("make_s8", s8.a as u64 + 10 * s8.b as u64, 65, f);
+    let s16 = make_s16(5, 6);
+    check("make_s16", s16.a + 10 * s16.b, 65, f);
+    let s24 = make_s24(1, 2, 3);
+    check("make_s24", s24.a + 10 * s24.b + 100 * s24.c, 321, f);
+    let d16 = make_d16(1.0, 2.0);
+    check_f("make_d16", d16.x + 10.0 * d16.y, 21.0, f);
+    let f8 = make_f8(1.0, 2.0);
+    check_f("make_f8", f8.x as f64 + 10.0 * f8.y as f64, 21.0, f);
+    let late = make_s16_late(1, 2, 3, 4, 5);
+    check("make_s16_late", late.a + 100 * late.b, 6 + 100 * 54, f);
+    check("is_even", is_even(4) as u64, 1, f);
+    check("is_even odd", is_even(5) as u64, 0, f);
+    check("byte_of", byte_of(0x1234) as u64, 0x34, f);
+    let numbers = [1u32, 2, 3, 4, 5];
+    check("total", total(numbers.as_ptr(), 5), 15, f);
+
+    // Values that Rattle keeps in registers across calls to a function that changes all it may.
+    let mut sum = 0;
+    let mut i = 0;
+    while i < 1000 {
+        sum += clobber_everything(i) - i;
+        i += 1;
+    }
+    check("clobber_everything", sum, 1000, f);
+
+    // C calls Rattle, which calls C, which calls Rattle.
+    check("c_nested", c_nested(3), 100 + 2 * 3, f);
+    check("call_exports", call_exports(), 0, f);
+    extra::run(f);
+    check("call_extra", call_extra(), 0, f);
+    pointers::run(f);
+    kept::run(f);
+    many::run(f);
+    probe::run(f);
+    variadic::run(f);
+    sizes::run(f);
+    check("call_sizes", call_sizes(), 0, f);
+
+    // What the callee keeps, when C calls Rattle: rbx, rbp, rdi, rsi, r12 to r15, and xmm6 to xmm15 whole.
+    let mut which = 0;
+    while which < 6 {
+        let mask = preserved_by(which);
+        if mask != 0 {
+            println!("Rattle: preserved_by({}): registers that changed: {:#x}", which, mask);
+            *f += 1;
+        }
+        which += 1;
+    }
+    if failures == 0 { 0 } else { 1 }
+}

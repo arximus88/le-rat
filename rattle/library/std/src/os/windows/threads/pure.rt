@@ -1,0 +1,61 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The plain code of `nanosleep`: how long a `timespec` asks for, in the units that Windows' timers take. It calls
+//! nothing, so a test program on Linux runs it (`std_windows/sleep/main.rt` has this file as a module).
+
+/// Nanoseconds in a second, and the most that a `timespec`'s nanosecond field may hold plus one.
+pub const NANOSECONDS: u64 = 1_000_000_000;
+
+/// 100 ns ticks in a second, the unit of a waitable timer's due time (win32/api/synchapi/nf-synchapi-setwaitabletimerex).
+pub const TICKS_PER_SECOND: u64 = 10_000_000;
+
+/// The most that a due time can hold: it is a negative `i64`, so the tick count has to be at most `i64::MAX`.
+pub const MOST_TICKS: u64 = 0x7FFF_FFFF_FFFF_FFFF;
+
+/// `Sleep` takes a `u32` of milliseconds, and `0xFFFFFFFF` is `INFINITE`.
+pub const MOST_MILLISECONDS: u64 = 0xFFFF_FFFE;
+
+/// The ticks of 100 ns that a `timespec` asks for, rounded up so that a sleep is never short, and cut to
+/// `MOST_TICKS` (about 29,000 years). Or `-22` (`EINVAL`) for what Linux refuses: a negative second count (the field
+/// is an `i64`, which arrives here as its bits) or a nanosecond count of 1,000,000,000 or more.
+pub fn ticks_of(seconds: u64, nanoseconds: u64) -> i64 {
+    if seconds >> 63 != 0 || nanoseconds >= NANOSECONDS {
+        return -22;
+    }
+    let mut ticks = seconds.saturating_mul(TICKS_PER_SECOND).saturating_add((nanoseconds + 99) / 100);
+    if ticks > MOST_TICKS {
+        ticks = MOST_TICKS;
+    }
+    // `ticks` is at most `i64::MAX` here, so the cast keeps the value.
+    ticks as i64
+}
+
+/// The due time of a relative timer: a negative number of ticks. `ticks` is at least 1 and at most `MOST_TICKS`.
+pub fn due_time(ticks: u64) -> i64 {
+    // At most `i64::MAX`, so the cast keeps the value and the negation cannot overflow.
+    -(ticks as i64)
+}
+
+/// Whole milliseconds that cover `ticks`, rounded up.
+pub fn milliseconds_of(ticks: u64) -> u64 {
+    (ticks + 9_999) / 10_000
+}
+
+/// The length in milliseconds of the next call of `Sleep`, when `left` milliseconds are still to go: at most
+/// `MOST_MILLISECONDS`.
+pub fn sleep_step(left: u64) -> u32 {
+    let part = if left > MOST_MILLISECONDS { MOST_MILLISECONDS } else { left };
+    // At most `MOST_MILLISECONDS`, which fits.
+    part as u32
+}
+
+/// The counter of `QueryPerformanceCounter` (`frequency` counts a second) that covers `ticks` of 100 ns, rounded up.
+/// Whole seconds first, so that only the remainder is multiplied by the frequency. Cut to `u64::MAX`.
+pub fn counts_of(ticks: u64, frequency: u64) -> u64 {
+    let seconds = ticks / TICKS_PER_SECOND;
+    let rest = ticks % TICKS_PER_SECOND;
+    // `rest` is under 10^7, so the part is under `frequency`, and the sum in 128 bits does not overflow.
+    let part = ((rest as u128 * frequency as u128 + (TICKS_PER_SECOND as u128 - 1)) / TICKS_PER_SECOND as u128) as u64;
+    seconds.saturating_mul(frequency).saturating_add(part)
+}

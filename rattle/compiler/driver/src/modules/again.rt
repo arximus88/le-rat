@@ -4,7 +4,7 @@
 //! Reading one module again, for a caller that knows which files may have changed.
 
 use super::paths::children_of;
-use super::{Child, Module, Route, file_in, read};
+use super::{Child, Module, Route, file_for, read};
 use crate::Session;
 use files::Files;
 use std::collections::HashMap;
@@ -42,7 +42,8 @@ impl Session {
 
         position == 0
             || module.place.route == Route::ByPath
-            || file_in(files, module.folder()).is_ok_and(|path| path == module.place.path)
+            || file_for(files, module.folder(), self.is_windows)
+                .is_ok_and(|path| path == module.place.path)
     }
 
     /// Whether [`Self::read_again`] would change nothing.

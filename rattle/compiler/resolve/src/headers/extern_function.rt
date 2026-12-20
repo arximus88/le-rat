@@ -6,7 +6,7 @@
 ghost { from RattleLemmas.Results use IfOk };
 
 use crate::attributes::{defined_path, find_only, is_word, string_in};
-use crate::collect::{Declared, is_identifier};
+use crate::collect::{Declared, Foreign, is_identifier};
 use crate::error::Outcome;
 use crate::{Error, Feature, ForeignError};
 use base::Name;
@@ -35,11 +35,14 @@ pub(super) fn with_abi<'s>(
         }
         if matches!(signature.implementation(), Implementation::C(_)) {
             signature.make_extern_c(None);
+            if matches!(entry.foreign(), Some(Foreign::Function { is_win64: true, .. })) {
+                signature.make_win64();
+            }
         }
         return Ok(signature);
     };
 
-    check_abi(abi)?;
+    let is_win64 = function_abi(abi)?;
     if !is_plain || signature.is_async() {
         return Err((name.span(), Error::Foreign(ForeignError::MisplacedExtern)));
     }
@@ -55,12 +58,17 @@ pub(super) fn with_abi<'s>(
         None => None,
     };
     signature.make_extern_c(export);
+    if is_win64 {
+        signature.make_win64();
+    }
     Ok(signature)
 }
 
-pub(crate) fn check_abi(abi: LiteralToken<'_>) -> Outcome<()> {
+/// The ABI of an `extern fn` item or of a pointer's type: whether it is `"win64"`, and not `"C"`.
+pub(crate) fn function_abi(abi: LiteralToken<'_>) -> Outcome<bool> {
     match abi.value() {
-        Ok(Literal::String("C")) => Ok(()),
+        Ok(Literal::String("C")) => Ok(false),
+        Ok(Literal::String("win64")) => Ok(true),
         _ => Err((abi.span(), Error::Unsupported(Feature::FunctionAbi))),
     }
 }

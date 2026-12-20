@@ -115,11 +115,11 @@ skip_group deeper state =
 abbrev pub after : TokenKind → Rule → Test × Rule
 after kind rule = at kind ⇒ skip >> rule
 
-unfoldable pub skip_hints : (is_closure : Bool) → Rule
-skip_hints is_closure deeper state = advance (hints_len is_closure state.rest) state
+unfoldable pub skip_hints : (is_closure inner_only : Bool) → Rule
+skip_hints is_closure inner_only deeper state = advance (hints_len is_closure inner_only state.rest) state
 
 abbrev pub hints : Rule
-hints = at Pound ⇒ skip_hints false ∣ nothing
+hints = at Pound ⇒ skip_hints false false ∣ nothing
 
 abbrev pub eat : TokenKind → Rule
 eat kind = after kind nothing ∣ nothing

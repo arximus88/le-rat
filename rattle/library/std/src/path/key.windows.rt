@@ -1,0 +1,41 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Comparing and hashing paths on Windows: by components, as Rust's `Path` does (`C:/a` equals `C:\a`, `a//b`
+//! equals `a\b`, `c:` equals `C:`; names are compared by their bytes, not by case). Nothing here is proved.
+
+use core::cmp::Ordering;
+use core::hash::{Hash, Hasher};
+use crate::path::RefPath;
+
+#[inline]
+pub(super) fn are_equal(left: &[u8], right: &[u8]) -> bool {
+    left == right || order(left, right).is_eq()
+}
+
+pub(super) fn order(left: &[u8], right: &[u8]) -> Ordering {
+    let mut one = RefPath::of(left).components();
+    let mut other = RefPath::of(right).components();
+    loop {
+        let (a, b) = (one.next(), other.next());
+        match (a, b) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(x), Some(y)) => {
+                let result = x.cmp(&y);
+                if result != Ordering::Equal {
+                    return result;
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn hash<H: Hasher>(path: &[u8], state: &mut H) {
+    let mut parts = RefPath::of(path).components();
+    while let Some(part) = parts.next() {
+        part.hash(state);
+    }
+    state.write_u8(0xFF);
+}

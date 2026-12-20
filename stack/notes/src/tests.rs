@@ -24,7 +24,7 @@ impl Write for Pipe {
 
 /// Sends one request to the app and returns (status, body).
 fn ask(notes: &Notes, method: &str, path: &str, body: &str) -> (u16, String) {
-    let request = format!("{method} {path} HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+    let request = format!("{method} {path} HTTP/1.1\r\nHost: a\r\nContent-Length: {}\r\n\r\n{body}", body.len());
     let mut pipe = Pipe(Cursor::new(request.into_bytes()), Vec::new());
     server::handle(&mut pipe, &app(notes.clone())).unwrap();
     let out = String::from_utf8(pipe.1).unwrap();
@@ -56,6 +56,17 @@ fn a_note_cannot_add_markup_to_the_page() {
     let page = ask(&notes, "GET", "/", "").1;
     assert!(!page.contains("<script") && !page.contains("<img"), "{page}");
     assert!(page.contains("&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=y&gt;&amp;"), "{page}");
+}
+
+#[test]
+fn a_note_shows_exactly_as_typed_or_is_refused() {
+    let notes = new_notes();
+    assert_eq!(ask(&notes, "POST", "/api/notes", r#"{"text": "one\r\ntwo\rthree\tfour\u0001"}"#).0, 201);
+    let page = ask(&notes, "GET", "/", "").1;
+    assert!(page.contains("<li>one&#13;\ntwo&#13;three\tfour\u{1}</li>"), "{page:?}");
+    // No page can show U+0000 (a parser drops it), so such a note is refused.
+    assert_eq!(ask(&notes, "POST", "/api/notes", r#"{"text": "a\u0000b"}"#), (400, "the note has a NUL character".into()));
+    assert_eq!(notes.lock().unwrap().len(), 1);
 }
 
 #[test]

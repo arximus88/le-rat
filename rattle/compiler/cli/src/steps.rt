@@ -444,6 +444,7 @@ fn load(
     session.set_debug_assertions(arguments.has_debug_assertions(arguments.crate_name));
     session.set_edition(arguments.edition_of(arguments.crate_name));
     session.set_variables(arguments.variables_of(arguments.crate_name));
+    session.set_windows(arguments.is_windows);
     session.set_may_be_library(has_name(&arguments.library_crates, arguments.crate_name));
     let mut outcome = session.load(&Disk, root, pool);
     if outcome.is_ok() {

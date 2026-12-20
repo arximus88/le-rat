@@ -56,11 +56,51 @@ pub struct Cells {
     clean: usize,
 }
 
-#[cfg(all(not(miri), not(windows)))]
+#[cfg(all(not(miri), not(windows), not(target_os = "macos")))]
 unsafe extern "C" {
     fn mmap(at: usize, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> usize;
     fn munmap(at: usize, len: usize) -> i32;
     fn madvise(at: usize, len: usize, advice: i32) -> i32;
+}
+
+#[cfg(all(target_os = "macos", not(miri)))]
+use macos::{madvise, mmap, munmap};
+
+/// macOS has these three, with numbers of its own, and its MADV_DONTNEED may leave the bytes as they were.
+/// A cell that a past task wrote must read as zero, or it could serve a new task's key, so those pages are mapped afresh.
+#[cfg(all(target_os = "macos", not(miri)))]
+mod macos {
+    unsafe extern "C" {
+        #[link_name = "mmap"]
+        fn system_mmap(at: usize, len: usize, prot: i32, flags: i32, fd: i32, offset: i64)
+        -> usize;
+        pub fn munmap(at: usize, len: usize) -> i32;
+    }
+
+    /// MAP_PRIVATE | MAP_ANON
+    const PRIVATE_ANON: i32 = 0x1002;
+    /// MAP_FIXED: replaces the pages that are there.
+    const FIXED: i32 = 0x10;
+    /// Linux's MADV_DONTNEED, which `reset` asks for: the pages read as zero from here on.
+    const DONTNEED: i32 = 4;
+
+    /// Linux's flags are taken as private and anonymous, which is all that `map` asks; the address stays a hint.
+    pub unsafe fn mmap(at: usize, len: usize, prot: i32, _: i32, fd: i32, offset: i64) -> usize {
+        // SAFETY: without MAP_FIXED nothing that is mapped moves.
+        unsafe { system_mmap(at, len, prot, PRIVATE_ANON, fd, offset) }
+    }
+
+    /// DONTNEED maps the range afresh, so it reads as zero as on Linux. Other advice, such as for large pages, changes no
+    /// byte, and is not taken.
+    pub unsafe fn madvise(at: usize, len: usize, advice: i32) -> i32 {
+        if advice != DONTNEED || len == 0 {
+            return 0;
+        }
+        // SAFETY: the range is within the caller's mapping, which it replaces in place, and the caller reads none of it
+        // until it is written.
+        let made = unsafe { system_mmap(at, len, 3, PRIVATE_ANON | FIXED, -1, 0) };
+        -i32::from(made != at)
+    }
 }
 
 #[cfg(all(windows, not(miri)))]

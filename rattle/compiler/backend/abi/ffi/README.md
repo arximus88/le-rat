@@ -45,6 +45,29 @@ An `extern "C" fn` has the same kinds of signature, and can't be generic except 
 
 An import can't return twice, as `setjmp` and `vfork` do. After a `fork`, only the calling thread goes on in the child. It mustn't return to Rattle code if another thread may have held a lock or been in the allocator. A child process inherits the runtime's ignored `SIGPIPE` and any signals that `Signals::new` blocked, even across an `exec`, so reset those in the child.
 
+## Microsoft's x64 convention
+
+```rattle
+unsafe extern "win64" {
+    safe fn GetCurrentProcessId() -> u32;
+}
+
+#[unsafe(no_mangle)]
+pub extern "win64" fn thread_start(parameter: usize) -> u32 { .. }
+```
+
+`"win64"` is the second language of a block, as in Rust, where `extern "win64"` stands beside `extern "sysv64"`. It takes the same kinds of signature as `"C"`, and the adapters for it follow Microsoft's [x64 calling convention](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention): the first four arguments, by position, in `rcx`, `rdx`, `r8` and `r9`, or `xmm0` to `xmm3` for a float; 32 bytes of shadow space; the rest of them on the stack, 8 bytes each; a struct of 1, 2, 4 or 8 bytes in a register and any other by the address of a copy that lies on 16 bytes; a result of another size by an address that is the hidden first argument, and that comes back in `rax`. A float in the first four positions is in the integer register of its position as well, which is where a variadic function reads it. The adapter of an export keeps `rbx`, `rbp`, `rdi`, `rsi`, `r12` to `r15` and `xmm6` to `xmm15`, which Rattle's own code may change. Nothing is below `rsp` while an adapter runs, and a frame of a page or more touches its pages in order, as Windows wants. Bits above a narrow integer are unspecified in both directions, and are masked or extended.
+
+`extern "win64" fn(..) -> ..` is a pointer type of its own, which is never null and is not the type of an `extern "C" fn` with the same parameters. A name of a `"win64"` import or export, used as a value, is such a pointer, which Windows can be handed as a callback.
+
+An import can't be variadic, as for `"C"`. A block of `"win64"` must be `unsafe`. No other convention of Windows (`"win32"`, `"stdcall"`, `"fastcall"`) is accepted. The tests that follow Microsoft's rules run on Linux, with a C compiler's `ms_abi`: [`tests/ffi/win64`](../../../../tests/ffi/win64) and [`tests/errors/foreign`](../../../../tests/errors/foreign).
+
+What this does not do:
+
+- Rattle's own code, which an export calls, and the runtime that it enters through, still use the red zone, and no adapter has unwind data. A program for Windows needs both before it runs there.
+- No verdict covers a program that has a `"win64"` import or export: the prover refuses it.
+- The `xmm6` to `xmm15` of an export are kept by instructions that the adapters write as bytes, since the assembler can name no `xmm8` to `xmm14`. No proof covers those bytes.
+
 ## Rust
 
 ```rattle

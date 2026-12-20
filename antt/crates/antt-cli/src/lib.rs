@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by the Open Rattle contributors, 2026.
 
 //! `antt` — check a file of definitions, in the surface language (`.antt`, `antt-elab`) or the
 //! textual core format (`.core.antt`, `antt-text`; the extension alone decides), optionally
@@ -152,7 +153,7 @@ fn usage_text(registry: NativeRegistry) -> String {
          recorded there, neither elaborated nor checked by the kernel in this run, and so is any unchanged declaration group installed from the cache's records (the\n\
          checked file's own, or a re-elaborated module's). So the INTEGRITY of the cache directory (artifacts and record packs: nobody but antt wrote them) is part of what the verdict rests on; the summary line and `antt report`'s \"trust\" say what was taken so.\n\
          --no-cache: antt uses no cache directory: it reads and writes nothing there, and elaborates and checks everything in this run.\n\
-         the cache directory: $ANTT_CACHE_DIR if it is an absolute path, else $XDG_CACHE_HOME/antt, else ~/.cache/antt. Any number of antt processes may use one directory at the same time: every file that holds results is written\n\
+         the cache directory: $ANTT_CACHE_DIR if it is an absolute path, else $XDG_CACHE_HOME/antt, else ~/.cache/antt (on Windows: else %LOCALAPPDATA%\\antt\\cache, which Windows does not roam between machines; ~/.cache/antt only if there is no LOCALAPPDATA; a cache that an earlier antt left in ~/.cache/antt is not moved or read, and can be deleted). Any number of antt processes may use one directory at the same time: every file that holds results is written\n\
          whole under a temporary name and then renamed into place, and carries checksums, against which whatever a process uses of the file is checked first, so a process never uses a half-written or damaged file (it redoes the work that file would have saved). So parallel checks, agents working side by side, and several containers that mount the one directory can all use it, and nothing needs setting to allow it. They save each other work only if they run the same antt executable or copies of it (antt goes by the build id the linker wrote into the file). Different executables sharing a directory get right results but save nothing: each ignores what the other wrote and replaces it with its own, so each redoes its work after the other has run; give each its own directory with $ANTT_CACHE_DIR. Do not copy the directory to give each process of one executable its own: a copy gains nothing and takes that much more disk. A file in the directory is named after its\n\
          module, <library>.<module>.oantt (a module whose name has over 128 bytes: long/<sha256 of its name>.oantt), wherever the module's source lies, so a copy of a project at another path finds what was cached for the first. The directory holds one file a module (and a second, in the folder without-holes, if runs with and without --allow-holes make different files): two trees whose texts of a module differ each redo that module, and what rests on it, after the other has run; give each its own directory. Whoever can write to the directory is taken at their word about what each\n\
          source file elaborates to (the kernel items antt builds from its text) and about whether that is well typed (with --no-cache nothing is taken from the directory). So share a directory only among users (or agents) whose results you would accept without checking them yourself.\n\
@@ -162,7 +163,7 @@ fn usage_text(registry: NativeRegistry) -> String {
          a step is a term node evaluated, a definition unfolded, a rule applied, a comparison taken up, a value node read back, or a node or binder that the elaborator takes up or its substitution visits,\n\
          and a task that goes past either limit is refused with [ResourceLimit] (but a declaration whose fault antt had found, and was putting into words when the limit came, is refused with that fault's kind). Each step of the limit also allows 32 parts of very large terms (arguments on one head, dimensions or faces of one extension type, definitions of one chain in which each unfolds to the next, fields or parameters of one record or data type, levels of one reference, entries of one context beneath which something is left to be filled in) to be copied or read again, work that steps do not count; a task past that is refused the same way, and --step-limit raises both. In an item's check, values past the first 512 MiB count as steps too. SIZE is a whole number with its unit, MiB or GiB: 16GiB, 512MiB. N threads (-j N) can hold N tasks' values at once. The cache stays on under both:\n\
          a cached module states the two limits it was checked under, and the room of the term arena (--arena-nodes), and a run uses it when it has that step limit and at least that memory and room (that very memory, if the module's check met it): so the first run under another step limit checks again all that it imports. When one of the two limits is not the default, `antt check` says so on its summary line and `antt report` under \"trust\"; a rejected core file, a file that does not parse or is no module of its library, `nf`, `type` and `print` do not\n\
-         --process-memory SIZE (every command takes it): the most memory that the process may hold, all told (default: nine tenths of the machine's memory, or of the container's). antt looks at least once a second, and every 10 ms near SIZE. Past SIZE it says so in one line and ends at once with exit status 3: no verdict, no report, nothing more saved. SIZE limits the whole run, not any one declaration, so the cache does not record it: a run over the cache holds less, and can pass where --no-cache is stopped. On Linux, the memory that the process holds resident counts; on Windows, its working set (what it has reserved or committed but not touched does not count), and the default is nine tenths of the physical memory. Elsewhere antt does not watch memory\n\
+         --process-memory SIZE (every command takes it): the most memory that the process may hold, all told (default: nine tenths of the machine's memory, or of the container's). antt looks at least once a second, and every 10 ms near SIZE. Past SIZE it says so in one line and ends at once with exit status 3: no verdict, no report, nothing more saved. SIZE limits the whole run, not any one declaration, so the cache does not record it: a run over the cache holds less, and can pass where --no-cache is stopped. Linux and macOS count resident memory. Windows counts the working set. On macOS and Windows the default is nine tenths of physical memory. Elsewhere antt does not watch memory\n\
          -j N: up to N threads at work (default: the CPUs available, at most 8). They share the kernel's check of a core file's items (.core.antt); `antt check DIR` also reads cached files ahead on as many. What is said here of `antt check DIR` holds of `antt report DIR`.\n\
          From -j 2 on `antt check DIR` also elaborates up to N modules of the project side by side, on threads; `antt check FILE`, nf, type and print do the same with the modules that FILE's imports reach. Each thread has --memory-limit to itself for a task, and up to as much again for each tactic's call that runs inside it. When some of the N are idle, they check the bodies of a long file's abstract definitions.\n\
          Verdicts and printed lines do not depend on N, except times, `antt report DIR`'s \"arena\", --timings' last line, the counts of what was opened of the cache, and a run in which the term arena fills (it takes an arena far below the default): that can end with another exit status than at -j 1, at another module and with other lines, and -j N can be refused where -j 1 passes (docs/parallelism.md, \"The exceptions\"). (docs/parallelism.md, \"Known edges\", lists three rarer differences, each met only at a memory or stack limit or where a folder of the cache cannot be written.)\n\
@@ -334,7 +335,7 @@ const FLAGS: [(&str, &str); 25] = [
     ),
     (
         "--process-memory",
-        "the most memory that the whole run may hold; past it antt says so in one line and ends with exit status 3 (Linux and Windows only)",
+        "the most memory that the whole run may hold; past it antt says so in one line and ends with exit status 3 (Linux, macOS and Windows only)",
     ),
 ];
 
@@ -633,7 +634,9 @@ fn replace(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     let meta = old.metadata()?;
     #[cfg(unix)]
     let has_hard_links = std::os::unix::fs::MetadataExt::nlink(&meta) > 1;
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    let has_hard_links = antt_process_sys::link_count(&old).is_some_and(|links| links > 1);
+    #[cfg(not(any(unix, windows)))]
     let has_hard_links = false;
     if has_hard_links {
         return write_in_place(&mut old, text);
@@ -3079,7 +3082,10 @@ fn print_unused(
     match unused {
         [first, _, ..] if !each => {
             let leaves: Vec<&str> = unused.iter().map(|leaf| leaf.text(src)).collect();
-            let said = antt_elab::report::unused_uses_text(&leaves, file.trim_start_matches("./"));
+            let said = antt_elab::report::unused_uses_text(
+                &leaves,
+                file.trim_start_matches(if cfg!(windows) { ".\\" } else { "./" }),
+            );
             out.line(format_args!("{}: warning: {said}", at(first)));
         }
         [_, _, _, _, _, _, ..] => {
@@ -4892,15 +4898,25 @@ fn info(
         ExitCode::from(2)
     };
     let stretch = a_stretch(spec);
-    let mut parts = stretch.map_or(spec, |(from, _)| from).rsplitn(3, ':');
+    // (the colon of a drive letter, as in `C:\dir\f.antt`, is part of the file)
+    let from = stretch.map_or(spec, |(from, _)| from);
+    let (drive, named) = from.split_at(drive_len(from));
+    let mut parts = named.rsplitn(3, ':');
     let (col, line, file) = match (parts.next(), parts.next(), parts.next()) {
         (Some(c), Some(l), Some(f)) => match (l.parse::<usize>(), c.parse::<usize>()) {
-            (Ok(l), Ok(c)) => (c, l, f.to_owned()),
+            (Ok(l), Ok(c)) => (c, l, format!("{drive}{f}")),
             _ => return malformed(),
         },
         // (no colon: a file)
         (Some(f), None, None) if stretch.is_none() => {
-            return info_of_file(f, json, no_cache, step_limit, natives, out);
+            return info_of_file(
+                &format!("{drive}{f}"),
+                json,
+                no_cache,
+                step_limit,
+                natives,
+                out,
+            );
         }
         _ => return malformed(),
     };
@@ -5009,6 +5025,14 @@ fn info(
     })
 }
 
+/// The length of a drive letter and its colon at the start of `spec` (`C:\`, `C:/`): zero if it has none.
+fn drive_len(spec: &str) -> usize {
+    match spec.as_bytes() {
+        [d, b':', b'\\' | b'/', ..] if d.is_ascii_alphabetic() => 2,
+        _ => 0,
+    }
+}
+
 /// `FILE:LINE:COL-LINE:COL` taken apart: `FILE:LINE:COL`, and the second line and column. `None` for any other text.
 fn a_stretch(spec: &str) -> Option<(&str, (usize, usize))> {
     let (rest, col) = spec.rsplit_once(':')?;
@@ -5061,10 +5085,17 @@ fn nothing_said(stopped: &antt_elab::fillings::Stopped) -> ExitCode {
     })
 }
 
-/// antt's lines and columns, for `antt_lsp::info`.
-fn line_cols(text: &str) -> Box<dyn Fn(usize) -> antt_lsp::info::Pos + '_> {
-    let lines = antt_text::lexer::LineMap::new(text);
-    Box::new(move |offset| lines.line_col(offset))
+/// Count from the marks within long lines, as for `antt report`. Counting from the
+/// start of a printed core term for every token on its line takes quadratic time.
+fn line_cols(text: &str) -> antt_lsp::info::InText<'_> {
+    // The marked map stores byte offsets in u32. Keep the lexer's wider map for larger texts.
+    if text.len() > u32::MAX as usize {
+        let lines = antt_text::lexer::LineMap::new(text);
+        return Box::new(move |offset| lines.line_col(offset));
+    }
+    let lines = antt_elab::span::LineMap::new(text);
+    // An imported file may have changed since its spans were recorded.
+    Box::new(move |offset| lines.line_col(text, text.floor_char_boundary(offset) as u32))
 }
 
 /// The surface front end of `antt info`. (A file's imports are loaded by need from the checked-module
@@ -5258,9 +5289,9 @@ fn fillings(
 /// For a program: the blanks, and the edits that write all their texts together.
 fn fillings_json(a: &antt_elab::fillings::Answer, src: &str) -> serde_json::Value {
     use serde_json::json;
-    let lines = antt_text::lexer::LineMap::new(src);
+    let lines = line_cols(src);
     let pos = |o: u32| {
-        let (line, column) = lines.line_col(o as usize);
+        let (line, column) = lines(o as usize);
         json!({"line": line, "column": column})
     };
     json!({
@@ -5318,9 +5349,9 @@ fn blank_name(b: antt_elab::elab::Blank) -> &'static str {
 
 /// For a terminal: one line for each blank, at the place to ask for it; then the edits.
 fn fillings_text(a: &antt_elab::fillings::Answer, file: &str, src: &str) -> String {
-    let lines = antt_text::lexer::LineMap::new(src);
+    let lines = line_cols(src);
     let at = |o: u32| {
-        let (l, c) = lines.line_col(o as usize);
+        let (l, c) = lines(o as usize);
         format!("{file}:{l}:{c}")
     };
     let mut out = String::new();
@@ -5625,8 +5656,9 @@ fn jobs_or_default(jobs: Option<usize>) -> usize {
 }
 
 /// The checked-module artifact cache (antt-elab `artifact.rs`; docs/packaging.md §4 "first
-/// form"): `$ANTT_CACHE_DIR`, else `$XDG_CACHE_HOME/antt`, else `$HOME/.cache/antt` — outside
-/// any working copy. `None` under `--no-cache` or when no directory can be named.
+/// form"): `$ANTT_CACHE_DIR`, else `$XDG_CACHE_HOME/antt`, else `$HOME/.cache/antt` (on Windows
+/// `%LOCALAPPDATA%\antt\cache` in the place of the last) — outside any working copy. `None`
+/// under `--no-cache` or when no directory can be named.
 fn cache_opt(no_cache: bool, jobs: Option<usize>) -> Option<antt_elab::session::Cache> {
     if no_cache {
         return None;
@@ -5657,7 +5689,25 @@ fn cache_opt(no_cache: bool, jobs: Option<usize>) -> Option<antt_elab::session::
 /// variable that is set but EMPTY or RELATIVE names no directory and the next is tried (XDG's own
 /// rule; a relative path would put the cache inside whatever working copy the command runs in) —
 /// for `ANTT_CACHE_DIR`, which someone set on purpose, `note` is told so.
+///
+/// On Windows `%LOCALAPPDATA%\antt\cache` comes before `$HOME/.cache/antt`, which stays the
+/// last resort for a Windows with no usable `LOCALAPPDATA`. `LOCALAPPDATA` is the per-user folder
+/// that Windows does not roam to other machines (Microsoft's `FOLDERID_LocalAppData`, "data
+/// repository for local (nonroaming) applications"): the right place for a cache that holds
+/// what one build of antt made on this machine, and that is large (the roaming `APPDATA` is
+/// copied at sign-in on a domain). `HOME` is not set by Windows itself, only by tools such as
+/// Git Bash, so before this the cache of a plain Windows shell was off. A cache that an earlier
+/// run left in `$HOME/.cache/antt` is neither read nor moved nor deleted.
 fn cache_dir(
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+    note: impl FnMut(&str),
+) -> Option<std::path::PathBuf> {
+    cache_dir_on(cfg!(windows), var, note)
+}
+
+/// [`cache_dir`] for the system that `windows` says, so that both are tested on either.
+fn cache_dir_on(
+    windows: bool,
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
     mut note: impl FnMut(&str),
 ) -> Option<std::path::PathBuf> {
@@ -5669,8 +5719,15 @@ fn cache_dir(
     if let Some(p) = absolute("ANTT_CACHE_DIR") {
         return Some(p);
     }
+    let local_app_data = || {
+        windows
+            .then(|| absolute("LOCALAPPDATA"))
+            .flatten()
+            .map(|d| d.join("antt").join("cache"))
+    };
     let fallback = absolute("XDG_CACHE_HOME")
         .map(|d| d.join("antt"))
+        .or_else(local_app_data)
         .or_else(|| absolute("HOME").map(|h| h.join(".cache/antt")));
     if let Some(v) = var("ANTT_CACHE_DIR") {
         let what = if v.is_empty() {
@@ -7243,7 +7300,7 @@ mod help_tests {
 
 #[cfg(test)]
 mod cache_dir_tests {
-    use super::cache_dir;
+    use super::{cache_dir, cache_dir_on};
     use std::ffi::OsString;
     use std::path::PathBuf;
 
@@ -7261,28 +7318,130 @@ mod cache_dir_tests {
     /// locations are tried; those are skipped silently when empty or relative.
     #[test]
     fn an_empty_or_relative_cache_variable_names_no_directory() {
+        // (a path with no drive is no absolute path on Windows)
+        let drive = if cfg!(windows) { "C:" } else { "" };
+        let [c, h, x] = ["/c", "/h", "/x"].map(|p| format!("{drive}{p}"));
         let mut notes = Vec::new();
-        let got = cache_dir(env(&[("ANTT_CACHE_DIR", "/c"), ("HOME", "/h")]), |n| {
+        let got = cache_dir(env(&[("ANTT_CACHE_DIR", &c), ("HOME", &h)]), |n| {
             notes.push(n.to_string())
         });
-        assert_eq!(got, Some(PathBuf::from("/c")));
+        assert_eq!(got, Some(PathBuf::from(&c)));
         assert!(notes.is_empty());
-        let got = cache_dir(env(&[("ANTT_CACHE_DIR", ""), ("HOME", "/h")]), |n| {
+        let got = cache_dir(env(&[("ANTT_CACHE_DIR", ""), ("HOME", &h)]), |n| {
             notes.push(n.to_string())
         });
-        assert_eq!(got, Some(PathBuf::from("/h/.cache/antt")));
+        assert_eq!(got, Some(PathBuf::from(format!("{h}/.cache/antt"))));
         assert_eq!(notes.len(), 1, "{notes:?}");
         let got = cache_dir(
-            env(&[("ANTT_CACHE_DIR", "rel/dir"), ("XDG_CACHE_HOME", "/x")]),
+            env(&[("ANTT_CACHE_DIR", "rel/dir"), ("XDG_CACHE_HOME", &x)]),
             |n| notes.push(n.to_string()),
         );
-        assert_eq!(got, Some(PathBuf::from("/x/antt")));
+        assert_eq!(got, Some(PathBuf::from(format!("{x}/antt"))));
         assert_eq!(notes.len(), 2, "{notes:?}");
         let got = cache_dir(env(&[("XDG_CACHE_HOME", ""), ("HOME", "h")]), |n| {
             notes.push(n.to_string())
         });
         assert_eq!(got, None);
         assert_eq!(notes.len(), 2, "{notes:?}");
+    }
+
+    /// On Windows `%LOCALAPPDATA%\antt\cache` is the default, in the place of `$HOME/.cache/antt`;
+    /// `ANTT_CACHE_DIR` and `XDG_CACHE_HOME` still come first, an empty or relative `LOCALAPPDATA`
+    /// names nothing, and `HOME` stays the last resort. On other systems `LOCALAPPDATA` is not read.
+    #[test]
+    fn windows_keeps_its_cache_under_local_app_data() {
+        let drive = if cfg!(windows) { "C:" } else { "" };
+        let [c, h, x, l] = ["/c", "/h", "/x", "/l"].map(|p| format!("{drive}{p}"));
+        let [c, h, x, l] = [c.as_str(), h.as_str(), x.as_str(), l.as_str()];
+        let get = |windows, pairs: &[(&str, &str)]| {
+            let mut notes = Vec::new();
+            let got = cache_dir_on(windows, env(pairs), |n| notes.push(n.to_string()));
+            (got, notes.len())
+        };
+        let local = Some(PathBuf::from(l).join("antt").join("cache"));
+        let home = Some(PathBuf::from(format!("{h}/.cache/antt")));
+        let xdg = Some(PathBuf::from(format!("{x}/antt")));
+        let all = [("HOME", h), ("LOCALAPPDATA", l), ("XDG_CACHE_HOME", x)];
+        // Windows: the variable of the user's own, then XDG's, then LOCALAPPDATA, then HOME
+        assert_eq!(
+            get(true, &[("HOME", h), ("LOCALAPPDATA", l)]),
+            (local.clone(), 0)
+        );
+        assert_eq!(get(true, &[("LOCALAPPDATA", l)]), (local.clone(), 0));
+        assert_eq!(get(true, &all), (xdg.clone(), 0));
+        let mut with_dir = all.to_vec();
+        with_dir.push(("ANTT_CACHE_DIR", c));
+        assert_eq!(get(true, &with_dir), (Some(PathBuf::from(c)), 0));
+        // an empty or relative ANTT_CACHE_DIR is skipped with a note, and then LOCALAPPDATA is used
+        assert_eq!(
+            get(true, &[("ANTT_CACHE_DIR", "rel"), ("LOCALAPPDATA", l)]),
+            (local.clone(), 1)
+        );
+        // no usable LOCALAPPDATA: HOME as before; and nothing at all: no cache
+        assert_eq!(
+            get(true, &[("HOME", h), ("LOCALAPPDATA", "")]),
+            (home.clone(), 0)
+        );
+        assert_eq!(
+            get(true, &[("HOME", h), ("LOCALAPPDATA", "rel")]),
+            (home.clone(), 0)
+        );
+        assert_eq!(get(true, &[]), (None, 0));
+        // elsewhere LOCALAPPDATA means nothing
+        assert_eq!(
+            get(false, &[("HOME", h), ("LOCALAPPDATA", l)]),
+            (home.clone(), 0)
+        );
+        assert_eq!(get(false, &[("LOCALAPPDATA", l)]), (None, 0));
+        assert_eq!(get(false, &all), (xdg, 0));
+    }
+}
+
+#[cfg(test)]
+mod drive_len_tests {
+    use super::drive_len;
+
+    /// A path with a drive letter keeps its colon: `antt info C:\dir\f.antt:3:4` is the file `C:\dir\f.antt`.
+    #[test]
+    fn a_drive_letter_is_part_of_the_file() {
+        for (spec, len) in [
+            ("C:\\dir\\f.antt", 2),
+            ("c:/dir/f.antt:3:4", 2),
+            ("f.antt:3:4", 0),
+            ("C:f.antt", 0),
+            ("C:", 0),
+            ("1:/f.antt", 0),
+        ] {
+            assert_eq!(drive_len(spec), len, "{spec}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod line_cols_tests {
+    use super::line_cols;
+
+    /// A printed core term can occupy one long line. Walk it once for the expected
+    /// columns, including offsets in the middle of a character from a stale span.
+    #[test]
+    fn columns_on_long_lines_count_characters_and_clamp_stale_offsets() {
+        let long = "aé→𝕀".repeat(32_768);
+        let text = format!("{long}\r\n\nx\n{long}");
+        let at = line_cols(&text);
+        let (mut line, mut col) = (1, 1);
+        for (i, c) in text.char_indices() {
+            for byte in i..i + c.len_utf8() {
+                assert_eq!(at(byte), (line, col), "byte {byte}");
+            }
+            if c == '\n' {
+                line += 1;
+                col = 1;
+            } else {
+                col += 1;
+            }
+        }
+        assert_eq!(at(text.len()), (line, col));
+        assert_eq!(at(usize::MAX), (line, col));
     }
 }
 
@@ -7526,6 +7685,25 @@ mod replace_tests {
         assert_eq!(meta_a.nlink(), 2);
         assert_eq!(fs::read_to_string(&a).expect("read a"), "after\n");
         assert_eq!(fs::read_to_string(&b).expect("read b"), "after\n");
+        assert!(left_over_temps(&dir.0).is_empty());
+    }
+
+    /// The second name of a hard-linked file reads what the first was given, and the link is still there (as on Unix: `preserves_hard_links`).
+    #[cfg(windows)]
+    #[test]
+    fn preserves_hard_links_on_windows() {
+        let dir = TempDir::new("hardlink");
+        let a = dir.0.join("T.antt");
+        let b = dir.0.join("H.antt");
+        fs::write(&a, "before\n").expect("write");
+        fs::hard_link(&a, &b).expect("hard_link");
+
+        replace(&a, "after\n").expect("replace");
+
+        assert_eq!(fs::read_to_string(&a).expect("read a"), "after\n");
+        assert_eq!(fs::read_to_string(&b).expect("read b"), "after\n");
+        let links = antt_process_sys::link_count(&fs::File::open(&a).expect("open"));
+        assert_eq!(links, Some(2));
         assert!(left_over_temps(&dir.0).is_empty());
     }
 

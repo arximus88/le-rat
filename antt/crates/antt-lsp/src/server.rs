@@ -819,12 +819,23 @@ pub fn token_type_name(k: TokenKind) -> &'static str {
 /// `file://localhost/a/b%20c.antt` (RFC 8089 §2); anything else, a file on another host too, is
 /// returned unchanged (the front end only looks at the extension).
 pub fn uri_to_path(uri: &str) -> String {
-    let local = uri.strip_prefix("file:").map(|rest| {
-        let authority = rest.strip_prefix("//");
-        authority.map_or(rest, |it| it.strip_prefix("localhost").unwrap_or(it))
-    });
-    let Some(rest) = local.filter(|path| path.starts_with('/')) else {
+    let Some((scheme, rest)) = uri.split_once(':') else {
         return uri.to_owned();
+    };
+    if !scheme.eq_ignore_ascii_case("file") || !rest.starts_with('/') {
+        return uri.to_owned();
+    }
+    let rest = if let Some(authority) = rest.strip_prefix("//") {
+        let Some(end) = authority.find('/') else {
+            return uri.to_owned();
+        };
+        let (host, path) = authority.split_at(end);
+        if !host.is_empty() && !host.eq_ignore_ascii_case("localhost") {
+            return uri.to_owned();
+        }
+        path
+    } else {
+        rest
     };
     let bytes = rest.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
@@ -844,12 +855,27 @@ pub fn uri_to_path(uri: &str) -> String {
         out.push(bytes[i]);
         i += 1;
     }
-    String::from_utf8(out).unwrap_or_else(|_| rest.to_owned())
+    let path = String::from_utf8(out).unwrap_or_else(|_| rest.to_owned());
+    // (on Windows the path of `file:///C:/dir/f.antt` is `C:/dir/f.antt`)
+    match path.as_bytes() {
+        [b'/', d, b':', b'/', ..] | [b'/', d, b':'] if cfg!(windows) && d.is_ascii_alphabetic() => {
+            path[1..].to_owned()
+        }
+        _ => path,
+    }
 }
 
 /// An editor knows a file by the text of its URI, so an absolute path loses its `.`, `..` and empty segments (RFC 3986,
 /// section 5.2.4). The file system is not asked: `/tmp` stays `/tmp` where it is a link.
 pub fn path_to_uri(path: &str) -> String {
+    // (a Windows path `C:\dir\f.antt` is `/C:/dir/f.antt` in a URI)
+    let drive = cfg!(windows)
+        && matches!(path.as_bytes(), [d, b':', b'/' | b'\\', ..] if d.is_ascii_alphabetic());
+    let path = &(if drive {
+        format!("/{}", path.replace('\\', "/"))
+    } else {
+        path.to_owned()
+    });
     let mut plain = path.to_owned();
     if path.starts_with('/') {
         let mut segments = Vec::new();

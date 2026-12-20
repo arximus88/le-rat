@@ -1,0 +1,25 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+load("//tests:defs.bzl", "theorem_test")
+
+# Nothing is proved yet (see README.md), as for `link`. The theorem_test is the place where it will be.
+rattle_library(
+    name = "pe",
+    proves_on_build = False,
+    deps = ["//library/std"],
+)
+
+theorem_test(
+    name = "pe_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":pe",
+)
+
+rattle_test(
+    name = "pe_run",
+    crate = ":pe",
+    proved = False,
+)

@@ -486,7 +486,7 @@ impl ForeignError {
     fn message(self) -> &'static str {
         match self {
             ForeignError::SafeExtern =>
-                "what an `extern \"C\"` or `extern \"Rattle\"` block declares is assumed, so it must be `unsafe`",
+                "what an `extern \"C\"`, `extern \"win64\"` or `extern \"Rattle\"` block declares is assumed, so it must be `unsafe`",
             ForeignError::MissingRustPath =>
                 "this block needs a `#[rust_path = \"..\"]` that names a crate or a module",
             ForeignError::GenericImport =>
@@ -555,7 +555,7 @@ impl ImplError {
 impl Feature {
     fn name(self) -> &'static str {
         match self {
-            Feature::Abi => "ABIs other than \"C\", \"Rattle\" and \"Rust\"",
+            Feature::Abi => "ABIs other than \"C\", \"win64\", \"Rattle\" and \"Rust\"",
             Feature::ConstParameterType =>
                 "const parameters other than `bool`, `char` and integers of up to 64 bits",
             Feature::Repr =>
@@ -578,7 +578,7 @@ impl Feature {
             Feature::ImplImportInBody => "importing a named impl inside a function",
             Feature::RequiredResult =>
                 "a required method that is `async` or returns `impl Trait`, with a const parameter or a bound that mentions its trait's parameters",
-            Feature::FunctionAbi => "an `extern fn` whose ABI isn't \"C\"",
+            Feature::FunctionAbi => "an `extern fn` whose ABI isn't \"C\" or \"win64\"",
             Feature::ForeignStatic => "statics in `extern` blocks",
             Feature::MutableStatic => "`static mut`",
             Feature::ItemInConstant => "an item in a constant expression",

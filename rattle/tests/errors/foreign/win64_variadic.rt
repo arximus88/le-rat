@@ -1,0 +1,9 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// Rattle has no variable argument lists, whatever the convention. A function that has one is declared once for
+// each argument list, with `#[link_name]`.
+
+unsafe extern "win64" {
+    fn printf(format: *const u8, ...) -> i32;
+}

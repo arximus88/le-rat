@@ -366,9 +366,11 @@ fn a_file_of_another_edition_is_refused_though_it_needs_no_module() {
             ("comment/antt-project.json", "// a later form\n{}"),
         ],
     );
+    #[cfg(unix)]
     std::os::unix::fs::symlink("../l/Use.antt", dir.join("m/Link.antt")).expect("a link");
     for (file, why) in [
         ("l/Use.antt", "edition \"2\""),
+        #[cfg(unix)]
         ("m/Link.antt", "edition \"2\""),
         ("comment/Use.antt", "not valid JSON"),
     ] {

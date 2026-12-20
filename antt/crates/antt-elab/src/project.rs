@@ -1385,7 +1385,7 @@ mod tests {
         ] {
             std::fs::write(dir.join(folder).join(PROJECT_FILE), text).unwrap();
         }
-        std::os::unix::fs::symlink(dir.join("a/src/D"), dir.join("link")).unwrap();
+        let linked = crate::tests::try_link(dir.join("a/src/D"), dir.join("link"));
         let p = Project::read(&dir.join(PROJECT_FILE)).unwrap();
         let paths: Vec<PathBuf> = [
             "a/src/D/Y.antt",
@@ -1415,7 +1415,8 @@ mod tests {
             of(1, "X"),
             of(0, "D.Z"),
             None,
-            of(0, "D.Y"),
+            // (where no link could be made, `link/Y.antt` is no file)
+            of(0, "D.Y").filter(|_| linked),
             of(0, "X"),
             None,
         ];

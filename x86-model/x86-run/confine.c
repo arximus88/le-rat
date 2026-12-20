@@ -401,12 +401,13 @@ static int foreign(int group) {
 }
 
 // Only the controlling terminal may be set or flushed, from its foreground, which passes only
-// among guests. None may be adopted, resized, stopped, locked, sent a break, made to signal its
-// group, switched, or have its modem lines, packet mode or console modes set.
+// among guests. None may be adopted, resized, stopped, locked, sent a break, injected with
+// keystrokes, made to signal its group, switched, or have its modem lines, packet mode or
+// console modes set.
 static int disturbs_terminal(const long *a) {
   long barred[] = {TIOCSCTTY, TIOCSWINSZ, FIOASYNC,    TCSBRKP,       TIOCSBRK, TIOCCBRK,
                    TIOCEXCL,  TIOCNXCL,   TIOCMBIS,    TIOCMBIC,      TIOCMSET, TIOCPKT,
-                   KDSETMODE, KDSKBMODE,  VT_ACTIVATE, VT_DISALLOCATE};
+                   TIOCSTI,   KDSETMODE, KDSKBMODE,   VT_ACTIVATE, VT_DISALLOCATE};
   for (size_t i = 0; i < sizeof barred / sizeof *barred; i++)
     if (a[1] == barred[i]) return is_terminal(a[0]);
   if ((a[1] == TCXONC && a[2] != TCOON) || (a[1] == TCSBRK && a[2] == 0)) return isatty(a[0]);

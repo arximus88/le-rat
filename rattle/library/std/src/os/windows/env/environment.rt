@@ -1,0 +1,173 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The environment: `GetEnvironmentStringsW` to the entries that `std::env` keeps, and the way Windows compares
+//! names.
+//!
+//! The block (page: win32/api/processenv/nf-processenv-getenvironmentstringsw) is `Name=Value` entries, each
+//! ended by a zero unit, and one more zero at the end. The system owns it: it is read, copied and given back
+//! with `FreeEnvironmentStringsW`. An entry can start with `=`: that is the working directory that the process
+//! keeps for a drive (`=C:=C:\Users`), and is a name with a `=` in it. `std::env` splits an entry at the first
+//! `=` after its first unit, as Rust's `std::env::vars` does on Windows, so such an entry is listed, with the
+//! name `=C:`. An entry with no `=` after its first unit is not a variable and is skipped there.
+//!
+//! Names are case-insensitive on Windows (`Path` and `PATH` are one variable). `names_equal` compares them the
+//! way the system does, with `CompareStringOrdinal`, which uses the system's table of upper-case letters.
+//! A name or value that is not valid UTF-16 (a lone surrogate) becomes U+FFFD in the UTF-8 that `std` keeps, so
+//! that `vars()`, which panics on a name or value that is not UTF-8, cannot panic on Windows.
+
+use crate::vec::Vec;
+use crate::os::windows::kernel32::{CompareStringOrdinal, FreeEnvironmentStringsW, GetEnvironmentStringsW};
+use crate::os::windows::wide::{from_wide_lossy, length_of, to_wide};
+
+/// The entries of a block that is `units` (zero-ended entries, an empty entry or the end of `units` at the end),
+/// each as UTF-8 without its zero.
+#[partial]
+#[unconfined]
+pub fn entries_of(units: &[u16]) -> Vec<Vec<u8>> {
+    let mut entries: Vec<Vec<u8>> = Vec::new();
+    let mut start = 0;
+    while start < units.len() {
+        let mut end = start;
+        while end < units.len() && units[end] != 0 {
+            end += 1;
+        }
+        if end == start {
+            break;
+        }
+        entries.push(from_wide_lossy(units.split_at(end).0.split_at(start).1));
+        start = end + 1;
+    }
+    entries
+}
+
+/// Every entry of the process's environment, as UTF-8, in the system's order. `GetEnvironmentStringsW` is
+/// called once; the copy is what `std::env` reads, so a later change to the environment is not seen. If the call gives
+/// a null pointer, the environment is taken to be empty (no entries); the call does not fail in practice.
+#[partial]
+#[unconfined]
+pub fn entries() -> Vec<Vec<u8>> {
+    let block = unsafe { GetEnvironmentStringsW() };
+    if block.is_null() {
+        return Vec::new();
+    }
+    // The end is the first empty entry.
+    let mut length = 0;
+    loop {
+        let size = unsafe { length_of(block.add(length) as *const u16) };
+        if size == 0 {
+            break;
+        }
+        length += size + 1;
+    }
+    let all: &[u16] = unsafe { core::slice::from_raw_parts(block as *const u16, length) };
+    let entries = entries_of(all);
+    unsafe {
+        FreeEnvironmentStringsW(block);
+    }
+    entries
+}
+
+fn is_ascii_only(bytes: &[u8]) -> bool {
+    for byte in bytes {
+        if *byte >= 0x80 {
+            return false;
+        }
+    }
+    true
+}
+
+fn upper(byte: u8) -> u8 {
+    if byte >= b'a' && byte <= b'z' { byte - 32 } else { byte }
+}
+
+
+/// What follows the name and its `=` in `entry`, if `name` is the entry's name. The entry's name is what comes before
+/// the first `=` after its first byte (so `=C:=C:\x` is the variable `=C:`), and it is compared with `names_equal`:
+/// `A=B` finds nothing in `A=B=c`, whose name is `A`.
+pub fn after_name_in<'a>(name: &[u8], entry: &'a [u8]) -> Option<&'a [u8]> {
+    let mut at = 1;
+    while at < entry.len() {
+        if entry[at] == b'=' {
+            let (found, rest) = entry.split_at(at);
+            if names_equal(name, found) {
+                return Some(rest.split_at(1).1);
+            }
+            return None;
+        }
+        at += 1;
+    }
+    None
+}
+
+/// Whether two names that are plain ASCII are the same variable: `A` to `Z` are `a` to `z`, nothing else is.
+pub fn ascii_names_equal(first: &[u8], second: &[u8]) -> bool {
+    if first.len() != second.len() {
+        return false;
+    }
+    let mut at = 0;
+    while at < first.len() {
+        if upper(first[at]) != upper(second[at]) {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+/// Whether two names (UTF-8) are the same variable. Plain ASCII needs no call; anything else asks the system.
+/// Page: win32/api/stringapiset/nf-stringapiset-comparestringordinal (`CSTR_EQUAL` is 2). A name that is not UTF-8
+/// has no UTF-16 form, so it is equal only to the same bytes.
+#[partial]
+#[unconfined]
+pub fn names_equal(first: &[u8], second: &[u8]) -> bool {
+    if is_ascii_only(first) && is_ascii_only(second) {
+        return ascii_names_equal(first, second);
+    }
+    let (Ok(left), Ok(right)) = (to_wide(first), to_wide(second)) else {
+        return first == second;
+    };
+    // The page's lengths are an `int`: a name that long (2 GiB of units) cannot be a Windows name, so compare the
+    // bytes.
+    if left.len() > 0x7FFF_FFFF || right.len() > 0x7FFF_FFFF {
+        return first == second;
+    }
+    // Both end with one zero unit that is not part of the name.
+    let (left_count, right_count) = ((left.len() - 1) as i32, (right.len() - 1) as i32);
+    let answer = unsafe {
+        CompareStringOrdinal(left.as_slice().as_ptr(), left_count, right.as_slice().as_ptr(), right_count, 1)
+    };
+    answer == 2
+}
+
+/// Strings of the arguments and the variables, and the offset of each one's first byte.
+pub struct Layout {
+    pub strings: Vec<u8>,
+    pub argument_offsets: Vec<usize>,
+    pub variable_offsets: Vec<usize>,
+}
+
+/// Puts each of `arguments` and `variables` into one buffer, each followed by a zero byte, as the Linux loader
+/// lays them out.
+#[partial]
+#[unconfined]
+pub fn layout(arguments: &Vec<Vec<u8>>, variables: &Vec<Vec<u8>>) -> Layout {
+    let mut strings: Vec<u8> = Vec::new();
+    let mut argument_offsets: Vec<usize> = Vec::new();
+    let mut variable_offsets: Vec<usize> = Vec::new();
+    for argument in arguments.as_slice() {
+        argument_offsets.push(strings.len());
+        for byte in argument.as_slice() {
+            strings.push(*byte);
+        }
+        strings.push(0);
+    }
+    for variable in variables.as_slice() {
+        variable_offsets.push(strings.len());
+        for byte in variable.as_slice() {
+            strings.push(*byte);
+        }
+        strings.push(0);
+    }
+    Layout { strings, argument_offsets, variable_offsets }
+}

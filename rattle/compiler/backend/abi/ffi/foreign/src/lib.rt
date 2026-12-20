@@ -24,7 +24,7 @@ ghost { from RattleLemmas.Tests use IsTrue };
 ghost { from RattleLemmas.Text use codes };
 
 use base::Name;
-pub use crossing::{Crossing, Role};
+pub use crossing::{Abi, Crossing, Role};
 use limits::Limit;
 pub use shims::{are_shims, write_shims};
 use types::{Implementation, Item, ItemKind, Items};

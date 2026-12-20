@@ -1,0 +1,32 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! How big a buffer gets when a Windows call says it was too small.
+//!
+//! `GetTempPathW` and `GetModuleFileNameW` are called in a loop that makes the buffer bigger. Measured on Windows
+//! Server 2025 (build 26100): `GetTempPathW` answers the size that it needs, with the zero, and never more than
+//! 262 (a path over 260 units in `TMP` is not used at all); `GetModuleFileNameW` cuts the text to the buffer and
+//! answers the buffer's size, with the last error `ERROR_INSUFFICIENT_BUFFER`. Neither can ask for ever more, but
+//! the loop must not depend on that: it ends at `LIMIT`.
+
+/// The biggest buffer, in units: twice the longest path that Windows allows (32,767 units).
+pub const LIMIT: usize = 65536;
+
+/// The size to try next after a call with a buffer of `size` units did not fit. `wanted` is the size the call asked
+/// for, or 0 if it did not say (then the buffer doubles). A request is followed if it is bigger than `size`; an
+/// answer that is not bigger would repeat the same call, so that doubles too. `None` at `LIMIT`, or for a request
+/// over it: the loop is over.
+pub fn next_size(size: usize, wanted: usize) -> Option<usize> {
+    if size >= LIMIT || wanted > LIMIT {
+        return None;
+    }
+    if wanted > size {
+        return Some(wanted);
+    }
+    let doubled = size * 2;
+    if doubled > LIMIT {
+        Some(LIMIT)
+    } else {
+        Some(doubled)
+    }
+}

@@ -1,0 +1,47 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The `.reloc` section: the places that hold an absolute address.
+//!
+//! "The .reloc Section (Image Only)" of the PE specification divides the table into blocks, one for each 4 KiB
+//! page that has a place, each on a 32-bit boundary. A block is the page's address, its size, and a 16-bit
+//! entry for each place: the type in the top 4 bits and the offset in the page in the other 12. All our places
+//! are 64-bit (`IMAGE_REL_BASED_DIR64`). A block with an odd number of entries ends with an `ABSOLUTE` entry,
+//! which the loader skips, to reach the boundary.
+//!
+//! When the loader puts the image at another address than `IMAGE_BASE`, it adds the difference to the 64-bit
+//! number at each place. So the image holds `IMAGE_BASE + target` there.
+
+use crate::format::*;
+
+const PAGE: u64 = 4096;
+
+/// The bytes of the table. `places` are the addresses of the 64-bit numbers, from the start of the image, in
+/// strictly ascending order. None is empty, and the numbers may not overlap.
+pub fn write(places: &[u64]) -> Vec<u8>
+
+{
+    let mut out = Vec::new();
+    let mut start = 0;
+    while start < places.len() {
+        let page = places[start] / PAGE * PAGE;
+        let mut end = start;
+        while end < places.len() && places[end] / PAGE * PAGE == page {
+            end += 1;
+        }
+
+        let count = (end - start) as u64;
+        let entries = count + count % 2;
+        put_u32s(&mut out, &[page as u32, (8 + entries * 2) as u32]);
+        let mut index = start;
+        while index < end {
+            put_u16s(&mut out, &[(REL_BASED_DIR64 << 12) | (places[index] - page) as u16]);
+            index += 1;
+        }
+        if count % 2 == 1 {
+            put_u16s(&mut out, &[REL_BASED_ABSOLUTE << 12]);
+        }
+        start = end;
+    }
+    out
+}

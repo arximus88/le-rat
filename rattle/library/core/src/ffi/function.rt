@@ -1,7 +1,8 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Pointers to C functions. No path leads here, so only the compiler makes one.
+//! Pointers to C functions, and to those that follow Microsoft's x64 convention. No path leads here, so
+//! only the compiler makes one.
 
 use crate::marker::PhantomData;
 
@@ -17,3 +18,13 @@ impl<F> Copy for ExternFn<F> {}
 pub const fn new<F: 'static>(constant: &'static ((), F), signature: PhantomData<F>) -> ExternFn<F> {
     ExternFn(&constant.0, signature)
 }
+
+/// `extern "win64" fn(A) -> R` means `Win64Fn<fn(A) -> R>`. It is an `ExternFn` that the compiler calls
+/// with Microsoft's convention, and it is made in the same way.
+/// The field is `pub` so that the compiler can build one, but the type checker lets only the library name it
+/// (`can_name`, as for `PinRef`). Code that could read it would have an `extern "C" fn` that is called
+/// with the wrong registers and no shadow space, and code that could write it would do the reverse.
+#[lang = "win64_fn"]
+pub struct Win64Fn<F>(pub ExternFn<F>);
+
+impl<F> Copy for Win64Fn<F> {}

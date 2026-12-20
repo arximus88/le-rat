@@ -123,6 +123,7 @@ pub fn new_session(
     session.set_debug_assertions(listed.has_debug_assertions);
     session.set_edition(listed.edition);
     session.set_variables(listed.variables.clone());
+    session.set_windows(listed.is_windows);
     session
 }
 

@@ -4,7 +4,8 @@
 
 //! The process-level system calls that std does not offer safely: an exit status in place of an abort where memory runs out
 //! ([`exit_where_memory_ran_out`]), no huge pages ([`no_huge_pages`]), an exit that runs nothing more ([`exit_now`]), two
-//! questions about processes, on Windows what a process and the machine hold of memory (`working_set_bytes`, `machine_memory`), and on macOS the load commands of the running executable (`own_load_commands`). Each unsafe block carries its safety argument; nothing here touches antt's own data.
+//! questions about processes, on Windows what a process and the machine hold of memory (`working_set_bytes`, `machine_memory`), who an open file or folder is (`file_id`) and how many names it has (`link_count`), and on macOS the resident and physical memory sizes (`resident_bytes`, `physical_memory`)
+//! and the load commands of the running executable (`own_load_commands`). Each unsafe block carries its safety argument; nothing here touches antt's own data.
 #![allow(unsafe_code)]
 #![deny(unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]
 
@@ -155,6 +156,45 @@ pub fn pid_alive(pid: u32) -> bool {
         CloseHandle(process);
         ok && code == STILL_ACTIVE
     }
+}
+
+/// This process's resident bytes, excluding address space it only reserved.
+#[cfg(target_os = "macos")]
+pub fn resident_bytes() -> Option<u64> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::uninit();
+    let size = size_of::<libc::proc_taskinfo>() as libc::c_int;
+    // SAFETY: getpid takes no arguments. PROC_PIDTASKINFO writes at most `size` bytes
+    // to the aligned buffer for one proc_taskinfo and returns the number written.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            libc::getpid(),
+            libc::PROC_PIDTASKINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if written != size {
+        return None;
+    }
+    // SAFETY: the call filled the whole proc_taskinfo.
+    Some(unsafe { info.assume_init() }.pti_resident_size)
+}
+
+/// The machine's physical memory in bytes. macOS page sizes vary by architecture.
+#[cfg(target_os = "macos")]
+pub fn physical_memory() -> Option<u64> {
+    // SAFETY: sysconf takes only the name of the value to read.
+    let (pages, size) = unsafe {
+        (
+            libc::sysconf(libc::_SC_PHYS_PAGES),
+            libc::sysconf(libc::_SC_PAGESIZE),
+        )
+    };
+    if pages <= 0 || size <= 0 {
+        return None;
+    }
+    (pages as u64).checked_mul(size as u64)
 }
 
 /// The load commands of the running executable, as the loader mapped them into this process: the
@@ -335,4 +375,229 @@ pub fn working_set_bytes() -> Option<u64> {
     // `counters` is a valid place of the size that `cb` says, and the call writes into it alone.
     let done = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
     (done != 0).then_some(counters.working_set_size as u64)
+}
+
+/// Who an open file or folder is on a volume whose file ids stand still: the volume's serial number and the file's 128-bit id
+/// (`FILE_ID_INFO`). Two of these are equal only if both handles name the same file.
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FileId {
+    volume: u64,
+    file: [u8; 16],
+}
+
+/// The [`FileId`] of an open file or folder, or `None` if it cannot be given with the guarantee below.
+///
+/// What Microsoft documents (`BY_HANDLE_FILE_INFORMATION`, `FILE_ID_INFO`): the volume serial number and the file id identify a file on one
+/// computer, and two OPEN handles are of the same file if both are equal. A file that has an open handle is not freed, so while the caller
+/// holds `file` open, no other file gets its id. (After the last handle is closed, NTFS may give the id away again, rarely: its low 16 bits
+/// above the index are a sequence number that counts up for each reuse of the record. So an id that was read once and kept is no proof
+/// once the file is closed. The caller must compare with the id of a handle that it still holds.)
+///
+/// `None` unless both of these hold, so that every volume that is not known to be fit is refused:
+/// - `GetFileInformationByHandleEx` gives a `FileIdInfo` that is not all zero. FAT, FAT32 and exFAT answer `ERROR_INVALID_PARAMETER`; their
+///   ids, if they had any, would come from the place of the directory entry and change on a rename ([MS-FSCC], Appendix B).
+/// - The volume says `FILE_SUPPORTS_OPEN_BY_FILE_ID`, which NTFS and ReFS always set and a share on the network does not (measured: a
+///   loopback SMB share of an NTFS volume answers the id but not the flag). An id that a server makes up for several file systems behind one share
+///   need not be unique.
+///
+/// The file need not be opened for more than `FILE_READ_ATTRIBUTES`. A folder is opened for this with `FILE_FLAG_BACKUP_SEMANTICS`.
+#[cfg(windows)]
+pub fn file_id(file: &std::fs::File) -> Option<FileId> {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+    /// `FILE_ID_INFO` of winbase.h: a `ULONGLONG`, then a `FILE_ID_128` (16 bytes)
+    #[repr(C)]
+    struct Info {
+        volume: u64,
+        file: [u8; 16],
+    }
+    /// `FileIdInfo` of `FILE_INFO_BY_HANDLE_CLASS`
+    const FILE_ID_INFO: i32 = 18;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetFileInformationByHandleEx(
+            file: *mut c_void,
+            class: i32,
+            info: *mut Info,
+            size: u32,
+        ) -> i32;
+        /// every out-parameter may be null
+        fn GetVolumeInformationByHandleW(
+            file: *mut c_void,
+            volume_name: *mut u16,
+            volume_name_size: u32,
+            serial: *mut u32,
+            max_component: *mut u32,
+            flags: *mut u32,
+            file_system_name: *mut u16,
+            file_system_name_size: u32,
+        ) -> i32;
+    }
+    let handle = file.as_raw_handle();
+    let mut info = Info {
+        volume: 0,
+        file: [0; 16],
+    };
+    // SAFETY: `handle` is open for as long as `file` is borrowed; `info` is a valid place of the size that the call is told, and the call writes into it alone.
+    let done = unsafe {
+        GetFileInformationByHandleEx(handle, FILE_ID_INFO, &mut info, size_of::<Info>() as u32)
+    };
+    if done == 0 {
+        return None;
+    }
+    let mut flags = 0u32;
+    // SAFETY: as above; the names and the serial number are not asked for (null, size 0), and `flags` is a valid place that the call writes into alone.
+    let done = unsafe {
+        GetVolumeInformationByHandleW(
+            handle,
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut flags,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if done == 0 {
+        return None;
+    }
+    judge(info.volume, info.file, flags)
+}
+
+/// `file_id`'s verdict on what the two calls said: an id that is all zeros is none, and the volume must say `FILE_SUPPORTS_OPEN_BY_FILE_ID`.
+#[cfg(windows)]
+fn judge(volume: u64, file: [u8; 16], flags: u32) -> Option<FileId> {
+    const FILE_SUPPORTS_OPEN_BY_FILE_ID: u32 = 0x0100_0000;
+    (file != [0; 16] && flags & FILE_SUPPORTS_OPEN_BY_FILE_ID != 0)
+        .then_some(FileId { volume, file })
+}
+
+/// How many names (hard links) the open file has: `nNumberOfLinks` of `BY_HANDLE_FILE_INFORMATION`, which `GetFileInformationByHandle` fills in.
+/// Microsoft documents it as "the number of links to this file. For the FAT file system this member is always 1. For the NTFS file system, it can be
+/// more than 1", and says that the call "may fail, return partial information, or full information" depending on the file system and the server.
+/// `None` if the call fails. The same number as `MetadataExt::nlink` gives on Unix, which `std` offers on Windows only under an unstable feature.
+///
+/// The file need not be opened for more than `FILE_READ_ATTRIBUTES`.
+#[cfg(windows)]
+pub fn link_count(file: &std::fs::File) -> Option<u32> {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+    /// `BY_HANDLE_FILE_INFORMATION` of fileapi.h: a `DWORD` of attributes, three `FILETIME`s (two `DWORD`s each), the volume's serial number,
+    /// the size (two `DWORD`s), the number of links, and the file index (two `DWORD`s)
+    #[repr(C)]
+    struct Info {
+        attributes: u32,
+        times: [u32; 6],
+        volume_serial_number: u32,
+        size: [u32; 2],
+        number_of_links: u32,
+        index: [u32; 2],
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetFileInformationByHandle(file: *mut c_void, info: *mut Info) -> i32;
+    }
+    let mut info = Info {
+        attributes: 0,
+        times: [0; 6],
+        volume_serial_number: 0,
+        size: [0; 2],
+        number_of_links: 0,
+        index: [0; 2],
+    };
+    // SAFETY: the handle is open for as long as `file` is borrowed; `info` is a valid place of the size that the structure has, and the call writes into it alone.
+    let done = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) };
+    (done != 0).then_some(info.number_of_links)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    /// `FILE_FLAG_BACKUP_SEMANTICS`, which opens a folder, and `FILE_READ_ATTRIBUTES`
+    fn open(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+        let all = 0x1 | 0x2 | 0x4;
+        let mut open = std::fs::OpenOptions::new();
+        open.access_mode(0x80)
+            .share_mode(all)
+            .custom_flags(0x0200_0000);
+        open.open(path)
+    }
+
+    /// What the volume and the id must say. A FAT volume gives no id at all, and a share on the network has the id but not the flag (both measured).
+    #[test]
+    fn an_id_counts_only_where_the_volume_says_that_ids_stand_still() {
+        let (open_by_id, other_flags) = (0x0100_0000, 0x00c7_00fe);
+        let id = [1; 16];
+        assert!(super::judge(7, id, open_by_id).is_some());
+        assert!(super::judge(7, id, open_by_id | other_flags).is_some());
+        assert_eq!(
+            super::judge(7, id, other_flags),
+            None,
+            "a share on the network"
+        );
+        assert_eq!(super::judge(7, id, 0), None);
+        assert_eq!(super::judge(7, [0; 16], open_by_id), None, "no id");
+        assert_ne!(
+            super::judge(7, id, open_by_id),
+            super::judge(8, id, open_by_id)
+        );
+        assert_ne!(
+            super::judge(7, id, open_by_id),
+            super::judge(7, [2; 16], open_by_id)
+        );
+    }
+
+    /// A folder keeps its id when it is renamed or looked at again, another folder has another, and a file has one too.
+    #[test]
+    fn a_folder_has_an_id_that_a_rename_keeps() {
+        let dir = std::env::temp_dir().join(format!("antt-file-id-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (a, b) = (dir.join("a"), dir.join("b"));
+        std::fs::create_dir_all(&a).expect("a folder");
+        std::fs::create_dir_all(&b).expect("a folder");
+        let held = open(&a).expect("held");
+        let id = super::file_id(&held)
+            .expect("an id: the temporary folder is on a local NTFS or ReFS volume");
+        assert_eq!(super::file_id(&open(&a).expect("again")), Some(id));
+        assert_ne!(super::file_id(&open(&b).expect("another")), Some(id));
+        let moved = dir.join("moved");
+        std::fs::rename(&a, &moved).expect("renamed while held");
+        assert_eq!(super::file_id(&held), Some(id));
+        assert_eq!(super::file_id(&open(&moved).expect("moved")), Some(id));
+        std::fs::write(dir.join("f"), "").expect("a file");
+        assert!(super::file_id(&open(&dir.join("f")).expect("a file")).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file has one name, and two once a hard link is made to it. (Both are on the volume of the temporary folder: NTFS or ReFS, which have links.)
+    #[test]
+    fn a_hard_link_is_a_second_name() {
+        let dir = std::env::temp_dir().join(format!("antt-link-count-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("folder");
+        let (a, b) = (dir.join("a"), dir.join("b"));
+        std::fs::write(&a, "x").expect("write");
+        assert_eq!(
+            super::link_count(&std::fs::File::open(&a).expect("open")),
+            Some(1)
+        );
+        std::fs::hard_link(&a, &b).expect("hard link");
+        assert_eq!(
+            super::link_count(&std::fs::File::open(&a).expect("open")),
+            Some(2)
+        );
+        assert_eq!(
+            super::link_count(&std::fs::File::open(&b).expect("open")),
+            Some(2)
+        );
+        std::fs::remove_file(&b).expect("remove");
+        assert_eq!(
+            super::link_count(&std::fs::File::open(&a).expect("open")),
+            Some(1)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

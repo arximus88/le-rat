@@ -216,7 +216,9 @@ pub fn files_of(dir: &Path) -> BTreeMap<String, Vec<u8>> {
                     .strip_prefix(dir)
                     .expect("under dir")
                     .display()
-                    .to_string();
+                    .to_string()
+                    // (named with `/` on every platform: the callers tell `records/…` from the rest by it)
+                    .replace('\\', "/");
                 let bytes = std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
                 out.insert(name, bytes);
             }

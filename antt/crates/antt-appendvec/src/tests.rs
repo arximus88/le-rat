@@ -235,7 +235,7 @@ fn the_index_finds_what_was_inserted_and_confirms_candidates() {
             Err(e) => break e,
         }
     };
-    assert_eq!(err, IndexFull { cap: 64 });
+    assert_eq!(err, IndexFull::Capacity { cap: 64 });
     assert_eq!(n, 32);
 }
 
@@ -399,10 +399,12 @@ fn a_reader_that_takes_the_node_length_first_can_read_whatever_a_visible_node_na
     }
 }
 
-/// The reservation is made writable a chunk (64 MiB) at a time: writing across a chunk's end
-/// commits the next one, from the frontier on, while readers read what is published below it.
-/// (The only test here that writes more than one chunk; not under Miri, which has no page
-/// protections to advance and would interpret nine million pushes.)
+/// The reservation is made writable a chunk at a time, each as large as what is writable already
+/// and none above 64 MiB: writing across a chunk's end commits the next one, from the frontier on,
+/// while readers read what is published below it. (Here the chunk that ends at 64 MiB is the last
+/// small one, and the next is a whole 64 MiB.)
+/// (Not under Miri, which has no page protections to advance and would interpret nine million
+/// pushes.)
 #[test]
 #[cfg_attr(miri, ignore = "Miri has no page protections, and this writes 72 MiB")]
 fn writing_across_a_chunk_boundary_commits_the_next_chunk() {
@@ -453,4 +455,202 @@ fn a_reservation_above_isize_max_bytes_is_refused() {
         AppendVec::<u64>::with_capacity(too_large / 8).err(),
         Some(ReserveError::TooLarge)
     );
+}
+
+/// An index whose tiers are committed one at a time, as the writer comes to them, is read by
+/// threads that probe while it grows over every tier boundary: a reader that sees an entry only
+/// ever touches committed pages (natively an uncommitted one faults and ends the test), finds
+/// every entry that was inserted before it looked, and finds no entry that was never inserted.
+/// `n` entries go into an index of `cap` slots: past each boundary, at least.
+fn grow_an_index_under_readers(cap: usize, n: usize) {
+    fn h(k: u64) -> u64 {
+        // (splitmix64: the low bits, which pick a slot, are as good as the high ones)
+        let mut x = k.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        x ^ (x >> 31)
+    }
+    let (ix, mut iw) = AtomicIndex::with_capacity(cap).unwrap();
+    let done = Arc::new(AtomicUsize::new(0));
+    let readers: Vec<_> = (0..3u64)
+        .map(|r| {
+            let (ix, done) = (Arc::clone(&ix), Arc::clone(&done));
+            std::thread::spawn(move || {
+                let (mut seed, mut looked) = (r + 1, 0usize);
+                loop {
+                    // entries below `seen` were inserted before this Acquire (the writer's
+                    // Release store follows each insertion)
+                    let seen = done.load(Ordering::Acquire);
+                    if seen > 0 {
+                        for _ in 0..16 {
+                            seed = h(seed);
+                            let k = seed % seen as u64;
+                            assert_eq!(
+                                ix.find(h(k), u32::MAX, |id| u64::from(id) == k),
+                                Some(k as u32)
+                            );
+                            // a key that was never inserted
+                            let absent = h(!k);
+                            assert_eq!(ix.find(absent, u32::MAX, |_| false), None);
+                            looked += 1;
+                        }
+                    }
+                    if seen == n {
+                        return looked;
+                    }
+                    std::thread::yield_now();
+                }
+            })
+        })
+        .collect();
+    for k in 0..n as u64 {
+        iw.insert(h(k), k as u32).unwrap();
+        // (in batches: a reader with a stale count only looks at fewer entries)
+        if k % 61 == 60 || k + 1 == n as u64 {
+            done.store(k as usize + 1, Ordering::Release);
+        }
+    }
+    for r in readers {
+        assert!(r.join().unwrap() > 0);
+    }
+    assert_eq!(iw.len(), n);
+    for k in (0..n as u64).step_by(if cfg!(miri) { 1 } else { 997 }) {
+        assert_eq!(
+            ix.find(h(k), u32::MAX, |id| u64::from(id) == k),
+            Some(k as u32)
+        );
+    }
+}
+
+#[test]
+fn an_index_grows_over_every_tier_boundary_with_readers_probing() {
+    if cfg!(miri) {
+        // (tiers of 16, 256 and 4096 slots: boundaries at 8 and 128 entries)
+        grow_an_index_under_readers(1 << 12, 1 << 11);
+    } else {
+        // tiers of 16 Ki and 64 Ki slots; of 16 Ki, 256 Ki and 1 Mi; of 16 Ki, 256 Ki, 4 Mi and 16 Mi
+        // (past the last boundary, at 2 Mi + 128 Ki + 8 Ki entries, the tier that is most of the index)
+        grow_an_index_under_readers(1 << 16, 1 << 15);
+        grow_an_index_under_readers(1 << 20, 1 << 19);
+        grow_an_index_under_readers(1 << 24, (2 << 20) + (136 << 10) + 1000);
+    }
+}
+
+/// A full index refuses by capacity, keeps what it holds and still answers.
+#[test]
+fn a_full_index_stays_readable() {
+    let (ix, mut iw) = AtomicIndex::with_capacity(16).unwrap();
+    for k in 0..8u64 {
+        iw.insert(k << 40 | k, k as u32).unwrap();
+    }
+    assert_eq!(iw.insert(1, 9), Err(IndexFull::Capacity { cap: 16 }));
+    assert_eq!(iw.len(), 8);
+    assert_eq!(ix.find(3 << 40 | 3, u32::MAX, |id| id == 3), Some(3));
+}
+
+/// What a table commits, as the system says (Windows: the pages in the state `MEM_COMMIT`; Linux:
+/// the ranges that can be read and written).
+#[cfg(all(not(miri), any(windows, target_os = "linux")))]
+mod committed {
+    use super::*;
+
+    #[test]
+    fn a_vector_commits_nothing_at_first_and_follows_what_is_written() {
+        let (v, mut w) = AppendVec::<u64>::with_capacity(1 << 30).unwrap(); // 8 GiB of address space
+        assert_eq!(v.region.committed_bytes(), 0);
+        w.push(1).unwrap();
+        assert_eq!(v.region.committed_bytes(), reserve::FIRST_CHUNK);
+        let block = vec![7u64; 1 << 17]; // 1 MiB
+        let mut written = 8;
+        while written < 130 << 20 {
+            w.extend_from_slice(&block).unwrap();
+            written += 1 << 20;
+            let committed = v.region.committed_bytes();
+            assert!(
+                committed >= written,
+                "{committed} committed of {written} written"
+            );
+            // never more than twice what is written, and a chunk past it once chunks are full
+            let room = if written < reserve::CHUNK {
+                2 * written
+            } else {
+                written + reserve::CHUNK
+            };
+            assert!(
+                committed <= room,
+                "{committed} committed of {written} written"
+            );
+        }
+        w.publish();
+        // what was committed in pieces reads as one
+        let r = v.reader();
+        assert_eq!((r.get(0), r.get(r.len() - 1)), (1, 7));
+    }
+
+    #[test]
+    fn an_index_commits_a_tier_when_it_comes_to_it() {
+        // 2^26 slots, as the literal interner's: 547 MiB in the four tiers, of which the first is 128 KiB
+        let (ix, mut iw) = AtomicIndex::with_capacity(1 << 26).unwrap();
+        let kib = |slots: usize| slots * 8;
+        let tier = |i: usize| [1usize << 14, 1 << 18, 1 << 22, 1 << 26][i];
+        assert_eq!(ix.committed_bytes(), kib(tier(0)));
+        let mut k = 0u64;
+        let mut put = |n: usize| {
+            for _ in 0..n {
+                iw.insert(k.wrapping_mul(0x9E37_79B9_7F4A_7C15), k as u32)
+                    .unwrap();
+                k += 1;
+            }
+        };
+        // the first tier fills to a half; the entry after that commits the second
+        put(tier(0) / 2);
+        assert_eq!(ix.committed_bytes(), kib(tier(0)));
+        put(1);
+        assert_eq!(ix.committed_bytes(), kib(tier(0) + tier(1)));
+        put(tier(1) / 2 - 1);
+        assert_eq!(ix.committed_bytes(), kib(tier(0) + tier(1)));
+        put(1);
+        assert_eq!(ix.committed_bytes(), kib(tier(0) + tier(1) + tier(2)));
+        // (the last tier, 512 MiB, is not committed until two million entries are in the third)
+        assert!(ix.committed_bytes() < 40 << 20);
+    }
+}
+
+/// `make_room` does the head of `insert` ahead of it: at a tier boundary it commits the next
+/// tier and lets readers probe it, twice is once, and the `insert` after it cannot be refused.
+#[cfg(all(not(miri), any(windows, target_os = "linux")))]
+#[test]
+fn make_room_moves_to_the_next_tier_before_the_insert_and_only_once() {
+    let (ix, mut iw) = AtomicIndex::with_capacity(1 << 20).unwrap();
+    let h = |k: u64| k.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let half = 1usize << 13; // the first tier has 2^14 slots
+    for k in 0..half as u64 {
+        iw.make_room().unwrap();
+        iw.insert(h(k), k as u32).unwrap();
+    }
+    // the first tier is half full, and nothing has moved yet
+    let (first, both) = (8 * (1usize << 14), 8 * ((1usize << 14) + (1 << 18)));
+    assert_eq!(ix.committed_bytes(), first);
+    assert_eq!(ix.tiers_in_use(), 1);
+    iw.make_room().unwrap();
+    assert_eq!(ix.committed_bytes(), both);
+    assert_eq!(ix.tiers_in_use(), 2);
+    assert_eq!(iw.len(), half);
+    // again: the same
+    iw.make_room().unwrap();
+    assert_eq!((ix.committed_bytes(), ix.tiers_in_use()), (both, 2));
+    // and the insert goes into the new tier, finding what the first tier holds as well
+    iw.insert(h(1 << 40), 7).unwrap();
+    assert_eq!(ix.tiers_in_use(), 2);
+    assert_eq!(ix.find(h(1 << 40), u32::MAX, |id| id == 7), Some(7));
+    assert_eq!(ix.find(h(5), u32::MAX, |id| id == 5), Some(5));
+    // at capacity it refuses by capacity, as insert does, and changes nothing
+    let (ix, mut iw) = AtomicIndex::with_capacity(16).unwrap();
+    for k in 0..8u64 {
+        iw.make_room().unwrap();
+        iw.insert(h(k), k as u32).unwrap();
+    }
+    assert_eq!(iw.make_room(), Err(IndexFull::Capacity { cap: 16 }));
+    assert_eq!(iw.insert(h(9), 9), Err(IndexFull::Capacity { cap: 16 }));
+    assert_eq!(ix.find(h(3), u32::MAX, |id| id == 3), Some(3));
 }

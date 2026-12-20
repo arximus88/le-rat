@@ -1835,7 +1835,15 @@ fn a_refused_root_is_told_which_files_are_meant() {
             m.stopped.as_ref().expect("refused").message.finding()
         })
     };
-    let path = |file: &str| dir.join(format!("src/{file}.antt")).display().to_string();
+    let path = |file: &str| {
+        dir.join("src")
+            .join(format!(
+                "{}.antt",
+                file.replace('/', std::path::MAIN_SEPARATOR_STR)
+            ))
+            .display()
+            .to_string()
+    };
     assert_eq!(
         said("l.A"),
         format!(

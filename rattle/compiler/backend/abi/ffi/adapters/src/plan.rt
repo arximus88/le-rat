@@ -10,15 +10,37 @@
 //! | More | Its address, in the next word | A copy on the stack |
 //! | A result of up to 56 bytes | `rax`, `rdx`, `rcx`, `rsi`, `rdi`, `r8` and `r9` | As a larger one, past 16 bytes |
 //! | A larger result | Its address, in `r11` | Its address, as a first argument and in `rax` |
+//!
+//! Microsoft's x64 convention, which `extern "win64"` means, takes Rattle's column as it is and
+//! replaces C's (<https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention>):
+//!
+//! | Value | Microsoft x64 |
+//! | --- | --- |
+//! | Any argument | One slot, by its position: `rcx`, `rdx`, `r8` or `r9` (`xmm0` to `xmm3` for a float), or else 8 bytes on the stack at 8 times its position |
+//! | The room below those | 32 bytes of shadow space, that the caller always reserves |
+//! | A float | `xmm0` to `xmm3` |
+//! | A value of 1, 2, 4 or 8 bytes | In the integer register, whatever its fields are |
+//! | Any other value | The address of a copy that the caller makes |
+//! | A result of 1, 2, 4 or 8 bytes | `rax`, or `xmm0` for a float |
+//! | Any other result | Its address, as a first argument and in `rax` |
 
 use crate::classes::{Class, Value};
-use foreign::{Crossing, Role};
+use foreign::{Abi, Crossing, Role};
 use layout::{Concrete, Environment, Types};
 use mir::{Generics, Ty};
 
 pub const WORD_REGISTERS: u8 = 6;
 
 pub const FLOAT_REGISTERS: u8 = 8;
+
+/// How many arguments Microsoft's convention passes in registers.
+pub const WIN64_POSITIONS: u64 = 4;
+
+/// What Microsoft's convention has the caller reserve below the stack arguments.
+pub const SHADOW_BYTES: u64 = 32;
+
+/// Room for a copy of a value that Microsoft's convention passes by address, with its alignment.
+const COPY_BYTES: u64 = 16;
 
 /// Registers are numbered in the order that they are handed out.
 #[derive(Clone, Copy)]
@@ -35,14 +57,31 @@ pub struct Piece {
     pub(crate) value: Value,
     pub(crate) ours: Slot,
     pub(crate) theirs: Slot,
+    /// Foreign code has the value in memory, though it takes one or two words of ours. `theirs` holds
+    /// its address.
+    pub(crate) copy: Option<Spill>,
+}
+
+/// Where a value that foreign code takes by address lies, in the frame of a call to it.
+#[derive(Clone, Copy)]
+pub struct Spill {
+    /// Which word of the value this piece is.
+    pub(crate) word: u8,
+    /// How many bytes into the room for copies the value lies.
+    pub(crate) at: u64,
+    /// How many bytes the value has. A value of more than 16 has the whole of it copied for foreign code.
+    pub(crate) size: u64,
 }
 
 #[derive(Drop)]
 pub struct Plan {
+    pub(crate) abi: Abi,
     pub(crate) arguments: Pieces,
-    /// It is empty for a large result.
+    /// It is empty for a result that foreign code has in memory.
     pub(crate) results: Pieces,
     pub(crate) returned: Value,
+    /// Foreign code has the result in memory, at an address that it passes first.
+    pub(crate) in_memory: bool,
 }
 
 impl Plan {
@@ -50,9 +89,11 @@ impl Plan {
     pub fn new(types: &mut Types<'_>, crossing: &Crossing) -> Option<Plan> {
         let (parameters, returned) = values(types, crossing)?;
 
-        let (mut arguments, mut results) = (Pieces::new(), Pieces::new());
-        if returned.is_large() {
-            arguments.theirs.next_word();
+        let abi = crossing.abi();
+        let in_memory = returns_in_memory(abi, returned);
+        let (mut arguments, mut results) = (Pieces::new(abi), Pieces::new(abi));
+        if in_memory {
+            arguments.skip_result_address();
         } else {
             results.add(returned);
         }
@@ -68,11 +109,26 @@ impl Plan {
             }
         }
         Some(Plan {
+            abi,
             arguments,
             results,
             returned,
+            in_memory,
         })
     }
+}
+
+/// Whether foreign code has a result in memory, and not in registers.
+fn returns_in_memory(abi: Abi, returned: Value) -> bool {
+    match abi {
+        Abi::C => returned.is_large(),
+        Abi::Win64 => returned.size != 0 && !returned.is_float && !is_integer_sized(returned.size),
+    }
+}
+
+/// Microsoft's convention passes only these sizes of struct as if they were integers.
+fn is_integer_sized(size: u64) -> bool {
+    matches!(size, 1 | 2 | 4 | 8)
 }
 
 /// The parameters and the result. Only a slice's elements can depend on a generic argument, and they
@@ -116,18 +172,121 @@ fn instantiate(
 
 #[derive(Drop)]
 pub struct Pieces {
+    abi: Abi,
     all: Vec<Piece>,
     ours: Slots,
     theirs: Slots,
+    /// Microsoft's convention counts arguments, and not registers. It is as wide as the stack bytes that
+    /// it gives, so a function with any number of parameters is counted right.
+    position: u64,
+    /// How many bytes of copies the call needs.
+    copies: u64,
 }
 
 impl Pieces {
-    fn new() -> Pieces {
+    fn new(abi: Abi) -> Pieces {
+        let mut theirs = Slots::new();
+        if let Abi::Win64 = abi {
+            theirs.stack = SHADOW_BYTES;
+        }
         Pieces {
+            abi,
             all: Vec::new(),
             ours: Slots::new(),
-            theirs: Slots::new(),
+            theirs,
+            position: 0,
+            copies: 0,
         }
+    }
+
+    /// How much room a call to foreign code needs for the copies that it takes by address.
+    pub fn copy_bytes(&self) -> u64 {
+        self.copies
+    }
+
+    /// Foreign code takes the address of a result in memory as its first argument.
+    fn skip_result_address(&mut self) {
+        match self.abi {
+            Abi::C => {
+                self.theirs.next_word();
+            }
+            Abi::Win64 => {
+                self.next_position(false);
+            }
+        }
+    }
+
+    /// The slot of Microsoft's next argument.
+    fn next_position(&mut self, is_float: bool) -> Slot {
+        let position = self.position;
+        self.position = position.saturating_add(1);
+        let after = self.position.saturating_mul(8);
+        self.theirs.stack = if after > SHADOW_BYTES { after } else { SHADOW_BYTES };
+
+        // Only the first four positions are in registers, so these fit a byte.
+        if position >= WIN64_POSITIONS {
+            Slot::Stack(position.saturating_mul(8))
+        } else if is_float {
+            Slot::Float(position as u8)
+        } else {
+            Slot::Word(position as u8)
+        }
+    }
+
+    fn add_win64(&mut self, value: Value) {
+        let theirs = self.next_position(value.is_float);
+
+        // We hold a large value by its address. So does the other side, but to a copy that lies on a
+        // multiple of 16, and that it may change.
+        if value.is_large() {
+            let ours = self.ours.next_word();
+            let at = self.copies;
+            self.copies = at.saturating_add(aligned(value.size));
+            return self.all.push(Piece {
+                value: Value {
+                    starts_slice: false,
+                    ..Value::word()
+                },
+                ours,
+                theirs,
+                copy: Some(Spill {
+                    word: 0,
+                    at,
+                    size: value.size,
+                }),
+            });
+        }
+
+        if value.is_float || is_integer_sized(value.size) {
+            let ours = if value.is_float {
+                self.ours.next_float()
+            } else {
+                self.ours.next_word()
+            };
+            return self.all.push(Piece {
+                value,
+                ours,
+                theirs,
+                copy: None,
+            });
+        }
+
+        let at = self.copies;
+        self.copies = at.saturating_add(COPY_BYTES);
+        self.add_word_of_copy(value, theirs, Spill { word: 0, at, size: value.size });
+        if value.size > 8 {
+            self.add_word_of_copy(value, theirs, Spill { word: 1, at, size: value.size });
+        }
+    }
+
+    fn add_word_of_copy(&mut self, value: Value, theirs: Slot, spill: Spill) {
+        let ours = self.ours.next_word();
+        self.all.push(Piece {
+            value,
+            ours,
+            theirs,
+            copy: Some(spill),
+        });
     }
 
     pub fn as_slice(&self) -> &[Piece] {
@@ -143,6 +302,9 @@ impl Pieces {
         if value.size == 0 {
             return;
         }
+        if let Abi::Win64 = self.abi {
+            return self.add_win64(value);
+        }
 
         let on_stack = value.is_large() || !self.theirs.has_registers(value.classes);
         if on_stack && value.align == 16 {
@@ -155,6 +317,7 @@ impl Pieces {
                 value,
                 ours,
                 theirs,
+                copy: None,
             });
         }
 
@@ -180,6 +343,7 @@ impl Pieces {
             value,
             ours,
             theirs,
+            copy: None,
         });
     }
 }

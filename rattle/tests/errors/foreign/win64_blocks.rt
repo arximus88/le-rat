@@ -1,0 +1,17 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// What an `extern "win64"` block refuses.
+
+// A safe block, like the one of `extern "C"`.
+extern "win64" {
+}
+
+// Another convention of Windows.
+unsafe extern "win64-unwind" {
+}
+
+unsafe extern "win64" {
+    // A static of a block isn't supported, whatever the convention.
+    static NAME: u32;
+}

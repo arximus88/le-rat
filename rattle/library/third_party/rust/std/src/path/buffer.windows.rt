@@ -1,0 +1,363 @@
+// Modified by Anthropic, 2026-12-14
+// Modified by the Open Rattle contributors, 2026.
+
+use core::cmp::Ordering;
+use core::convert::Infallible;
+use core::hash::{Hash, Hasher};
+use core::ops::DerefUnsized;
+use core::option::ToTarget;
+use core::slice::words::find_byte;
+use core::str::FromStr;
+use crate::borrow::CowStr;
+use crate::ffi::{AsOsStr, OsString, RefOsStr};
+use crate::fmt::{self, Debug, Formatter};
+use crate::path::key::{are_equal, hash, order};
+use crate::path::components::{is_sep, Prefix};
+use crate::path::{Ancestors, AsPath, Component, Components, Display, Iter, RefPath, StripPrefixError};
+use crate::string::String;
+use crate::vec::Vec;
+
+#[derive(Clone, Drop)]
+pub struct PathBuf {
+    pub(crate) bytes: Vec<u8>,
+}
+
+impl Default for PathBuf {
+
+    fn default() -> PathBuf {
+        PathBuf::new()
+    }
+}
+
+impl PathBuf {
+    #[inline]
+    pub const fn new() -> PathBuf
+    {
+        PathBuf { bytes: Vec::new() }
+    }
+
+    pub fn with_capacity(capacity: usize) -> PathBuf
+    {
+        PathBuf { bytes: Vec::with_capacity(capacity) }
+    }
+
+    #[inline]
+    pub fn as_path(&self) -> RefPath<'_>
+    {
+        RefPath::of(self.bytes.as_slice())
+    }
+
+    #[inline]
+    pub fn into_os_string(self) -> OsString
+    {
+        OsString::from_vec(self.bytes)
+    }
+
+    /// The rules of Rust's `PathBuf::push` for Windows (1.94.1, `path.rs`, `_push`): an absolute path, or one with
+    /// a prefix (`C:x`), replaces this one; a path with a root and no prefix (`\x`) keeps this one's prefix; a path
+    /// that is added to a drive alone (`C:`) gets no separator; and a verbatim path (`\\?\C:\a`) is cleaned of
+    /// `.` and `..` as names are added.
+    pub fn push<P: AsPath + Drop>(&mut self, path: P) {
+        let added = path.as_ref();
+        let mut need_separator = match self.bytes.last() {
+            Some(last) => !is_sep(*last),
+            None => false,
+        };
+        let (prefix_len, drive_only, verbatim) = {
+            let parts = self.as_path().components();
+            let len = parts.prefix_len();
+            (len, len > 0 && len == self.bytes.len() && parts.prefix_is_drive(), parts.prefix_verbatim())
+        };
+        if drive_only {
+            need_separator = false;
+        }
+        let added_prefix = added.components().prefix_len();
+        if added.is_absolute() || added_prefix > 0 {
+            self.bytes.clear();
+        } else if verbatim && !added.bytes().is_empty() {
+            self.push_verbatim(added);
+            return;
+        } else if added.has_root() {
+            self.bytes.truncate(prefix_len);
+        } else if need_separator {
+            self.bytes.push(b'\\');
+        }
+        Vec::extend_from_bytes(&mut self.bytes, added.bytes());
+    }
+
+    /// Adds to a verbatim path: its pieces are only joined by `\`, so `.` and `..` of the added path are
+    /// resolved here (Windows does not do it for `\\?\`).
+    fn push_verbatim(&mut self, added: RefPath<'_>) {
+        let mut pieces: Vec<Component<'_>> = Vec::new();
+        let mut own = self.as_path().components();
+        while let Some(piece) = own.next() {
+            pieces.push(piece);
+        }
+        let mut more = added.components();
+        while let Some(piece) = more.next() {
+            match piece {
+                Component::RootDir => {
+                    pieces.truncate(1);
+                    pieces.push(piece);
+                }
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    if let Some(Component::Normal(_)) = pieces.last() {
+                        pieces.pop();
+                    }
+                }
+                _ => pieces.push(piece),
+            }
+        }
+        let mut result: Vec<u8> = Vec::new();
+        let mut separate = false;
+        let mut at = 0;
+        while at < pieces.len() {
+            let piece = pieces[at];
+            if separate && piece != Component::RootDir {
+                result.push(b'\\');
+            }
+            Vec::extend_from_bytes(&mut result, piece.as_os_str().as_bytes());
+            separate = match piece {
+                Component::RootDir => false,
+                Component::Prefix(prefix) => !matches!(prefix.kind(), Prefix::Disk(_)) && prefix.kind().len() > 0,
+                _ => true,
+            };
+            at += 1;
+        }
+        self.bytes = result;
+    }
+
+    /// Goes to the parent, and returns whether there was one.
+    pub fn pop(&mut self) -> bool
+    {
+        let Some(parent) = self.as_path().parent() else {
+            return false;
+        };
+        let len = parent.bytes().len();
+        self.bytes.truncate(len);
+        true
+    }
+
+    pub fn set_file_name<S: AsOsStr + Drop>(&mut self, name: S)
+    {
+        if self.as_path().file_name().is_some() {
+            self.pop();
+        }
+        self.push(name.as_ref());
+    }
+
+    /// Replaces the extension, or removes it if the new one is empty. Otherwise it is like `add_extension`.
+    pub fn set_extension<S: AsOsStr + Drop>(&mut self, extension: S) -> bool
+    {
+        let removed = match self.as_path().extension() {
+            Some(old) => old.as_bytes().len() + 1,
+            None => 0,
+        };
+        self.replace_end(removed, extension.as_ref().as_bytes())
+    }
+
+    /// Returns whether there was a file's name to add it to. Panics if the extension has a separator.
+    pub fn add_extension<S: AsOsStr + Drop>(&mut self, extension: S) -> bool
+    {
+        let added = extension.as_ref().as_bytes();
+        if added.is_empty() { self.as_path().file_name().is_some() } else { self.replace_end(0, added) }
+    }
+
+    /// Puts an extension in place of the last bytes of the file's name, and of any separators after it.
+    fn replace_end(&mut self, removed: usize, extension: &[u8]) -> bool
+    {
+        assert!(find_byte(b'/', extension).is_none() && find_byte(b'\\', extension).is_none());
+        if self.as_path().file_name().is_none() {
+            return false;
+        }
+
+        let end = self.as_path().components().as_path().bytes().len();
+        self.bytes.truncate(end.saturating_sub(removed));
+        if !extension.is_empty() {
+            self.bytes.push(b'.');
+            self.bytes.extend_from_slice(extension);
+        }
+        true
+    }
+
+    #[inline]
+    pub fn clear(&mut self)
+    {
+        self.bytes.clear();
+    }
+
+    #[inline]
+    pub fn capacity(&self) -> usize {
+        self.bytes.capacity()
+    }
+
+    pub fn reserve(&mut self, additional: usize)
+    {
+        self.bytes.reserve(additional);
+    }
+
+    pub fn shrink_to_fit(&mut self)
+    {
+        self.bytes.shrink_to_fit();
+    }
+}
+
+impl Debug for PathBuf {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Debug::fmt(&self.as_path().as_os_str(), f)
+    }
+}
+
+impl From<OsString> for PathBuf {
+
+    fn from(text: OsString) -> PathBuf {
+        PathBuf { bytes: text.into_vec() }
+    }
+}
+
+impl From<String> for PathBuf {
+
+    fn from(text: String) -> PathBuf {
+        PathBuf { bytes: text.into_bytes() }
+    }
+}
+
+impl From<&str> for PathBuf {
+
+    fn from(text: &str) -> PathBuf {
+        RefPath::new(text).to_path_buf()
+    }
+}
+
+impl From<RefOsStr<'_>> for PathBuf {
+
+    fn from(text: RefOsStr<'_>) -> PathBuf {
+        RefPath::new(text).to_path_buf()
+    }
+}
+
+impl From<RefPath<'_>> for PathBuf {
+
+    fn from(path: RefPath<'_>) -> PathBuf {
+        path.to_path_buf()
+    }
+}
+
+impl<S: AsOsStr> From<&S> for PathBuf {
+
+    fn from(text: &S) -> PathBuf {
+        PathBuf::from(S::as_ref(text))
+    }
+}
+
+impl FromStr for PathBuf {
+    type Err = Infallible;
+
+
+    fn from_str(text: &str) -> Result<PathBuf, Infallible> {
+        Ok(PathBuf::from(text))
+    }
+}
+
+impl<'a> DerefUnsized<'a> for PathBuf {
+    type Ref = RefPath<'a>;
+
+    #[inline]
+    fn deref(&'a self) -> RefPath<'a> {
+        self.as_path()
+    }
+}
+
+impl<'a> ToTarget for &'a PathBuf {
+    type Target = RefPath<'a>;
+
+
+    #[inline]
+    fn to_target(it: &'a PathBuf) -> RefPath<'a> {
+        it.as_path()
+    }
+}
+
+impl<'a> IntoIterator for &'a PathBuf {
+    type Item = RefOsStr<'a>;
+    type IntoIter = Iter<'a>;
+
+
+    fn into_iter(self) -> Iter<'a> {
+        self.as_path().iter()
+    }
+}
+
+impl<P: AsPath + Drop> Extend<P> for PathBuf {
+
+    #[partial]
+    #[never_panics]
+    fn extend<I>(&mut self, items: I)
+    where
+        I: IntoIterator<Item = P> + Drop,
+        I::IntoIter: Drop,
+    {
+        for item in items {
+            self.push(item);
+        }
+    }
+
+    fn extend_one(collection: &mut PathBuf, item: P) {
+        collection.push(item);
+    }
+}
+
+impl<P: AsPath + Drop> FromIterator<P> for PathBuf {
+
+    #[partial]
+    #[never_panics]
+    fn from_iter<I>(items: I) -> PathBuf
+    where
+        I: IntoIterator<Item = P> + Drop,
+        I::IntoIter: Drop,
+    {
+        let mut collected = PathBuf::new();
+        collected.extend(items);
+        collected
+    }
+
+    fn start_collecting() -> Option<PathBuf> {
+        Some(PathBuf::new())
+    }
+
+    fn collect_one(collected: &mut PathBuf, item: P, _more: usize) -> bool {
+        collected.push(item);
+        true
+    }
+}
+
+impl PartialEq for PathBuf {
+
+    fn eq(&self, other: &Self) -> bool {
+        are_equal(self.bytes.as_slice(), other.bytes.as_slice())
+    }
+}
+
+impl Eq for PathBuf {}
+
+impl PartialOrd for PathBuf {
+
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(order(self.bytes.as_slice(), other.bytes.as_slice()))
+    }
+}
+
+impl Ord for PathBuf {
+
+    fn cmp(&self, other: &Self) -> Ordering {
+        order(self.bytes.as_slice(), other.bytes.as_slice())
+    }
+}
+
+impl Hash for PathBuf {
+
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        hash(self.bytes.as_slice(), state);
+    }
+}

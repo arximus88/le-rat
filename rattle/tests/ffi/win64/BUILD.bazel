@@ -1,0 +1,29 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//tests:defs.bzl", "program_test")
+
+# C functions that follow Microsoft's x64 convention (`ms_abi`) and call Rattle's `extern "win64"` functions.
+cc_library(
+    name = "win64_c",
+    srcs = [
+        "extra.c",
+        "kept.c",
+        "many.c",
+        "probe.c",
+        "pointers.c",
+        "sizes.c",
+        "variadic.c",
+        "win.c",
+    ],
+)
+
+program_test(
+    name = "win64",
+    cc_deps = [":win64_c"],
+    interpret = False,
+    optimize_too = True,
+    proved = False,
+    deps = ["//library/std"],
+)

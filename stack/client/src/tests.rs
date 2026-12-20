@@ -3,9 +3,10 @@
 //! loopback sockets, against `server` and against a hand-written peer.
 
 use crate::request::Request;
-use crate::response::{framing, parse_head, Chunked, Framing, Head, Parsed};
+use crate::response::{chunk_error, chunk_limits, framing, parse_head, Framing, Head, Parsed};
+use http::chunked::Decoder;
 use crate::url::Url;
-use crate::{receive, send, Error, Options, Response, MAX_INTERIM};
+use crate::{open, receive, resolve, send, Error, Options, Response, Within, MAX_INTERIM, WRITE_SLICE};
 use http::response::Response as Served;
 use http::router::Router;
 use server::{serve, Call, Handler};
@@ -257,11 +258,11 @@ fn ambiguous_or_unsupported_framing_is_refused() {
 }
 
 fn decode(wire: &[u8], limits: &Options, step: usize) -> Result<Vec<u8>, Error> {
-    let mut chunked = Chunked::new(limits);
+    let mut chunked = Decoder::new(chunk_limits(limits));
     for piece in wire.chunks(step) {
-        chunked.feed(piece)?;
+        chunked.feed(piece).map_err(chunk_error)?;
     }
-    if chunked.is_done() { Ok(chunked.body) } else { Err(Error::Io(std::io::ErrorKind::UnexpectedEof)) }
+    if chunked.is_done() { Ok(chunked.into_body()) } else { Err(Error::Io(std::io::ErrorKind::UnexpectedEof)) }
 }
 
 #[test]
@@ -280,10 +281,10 @@ fn chunked_bodies_decode_whatever_the_split() {
         }
     }
     // Bytes after the end are left alone.
-    let mut chunked = Chunked::new(&options());
-    chunked.feed(b"1\r\nx\r\n0\r\n\r\nEXTRA").unwrap();
+    let mut chunked = Decoder::new(chunk_limits(&options()));
+    assert_eq!(chunked.feed(b"1\r\nx\r\n0\r\n\r\nEXTRA"), Ok(11));
     assert!(chunked.is_done());
-    assert_eq!(chunked.body, b"x");
+    assert_eq!(chunked.body(), b"x");
 }
 
 #[test]
@@ -303,6 +304,14 @@ fn bad_chunked_bodies_are_refused() {
         b"0\r\n\n",
         b"0\r\nX: y\n\r\n",
         b"0\r\nX: y\r\n\n",
+        // The shared decoder is stricter than the client's own was: after the
+        // blanks only `;` or the end of the line may follow, a control byte
+        // is no part of an extension or a value, and a trailer is a field line.
+        b"5 x\r\nhello\r\n0\r\n\r\n",
+        b"1;a\x00b\r\nx\r\n0\r\n\r\n",
+        b"0\r\nno colon\r\n\r\n",
+        b"0\r\n folded: y\r\n\r\n",
+        b"0\r\nX: y\x00\r\n\r\n",
     ];
     for wire in malformed {
         for step in [1, usize::MAX] {
@@ -332,6 +341,21 @@ fn bad_chunked_bodies_are_refused() {
     }
     // Exactly at the limits is fine.
     assert_eq!(decode(b"5\r\nhello\r\n5\r\nworld\r\n0\r\nA: 1\r\nB: 2\r\n\r\n", &small, 1).unwrap().len(), 10);
+}
+
+#[test]
+fn tiny_chunks_in_long_size_lines_are_refused_whatever_the_limit_the_caller_sets() {
+    // One byte in each chunk and a 100 byte size line: the lines add up to far
+    // more than the data, and `max_head` alone (here 1 MiB) would not stop it.
+    let big = Options { max_head: 1 << 20, ..options() };
+    let line = format!("1;{}\r\nx\r\n", "e".repeat(100));
+    let wire = format!("{}0\r\n\r\n", line.repeat(1000));
+    for step in [1, usize::MAX] {
+        assert!(matches!(decode(wire.as_bytes(), &big, step), Err(Error::TooLarge(_))), "by {step}");
+    }
+    // The same size lines in fewer chunks are fine.
+    let wire = format!("{}0\r\n\r\n", line.repeat(100));
+    assert_eq!(decode(wire.as_bytes(), &big, 1).unwrap().len(), 100);
 }
 
 /// A connection in memory: reads from `input` at most `step` bytes at a time,
@@ -527,6 +551,46 @@ fn a_peer_is_read_the_same_all_at_once_and_a_byte_at_a_time() {
     assert_eq!(String::from_utf8(thread.join().unwrap()).unwrap(), want);
 }
 
+/// The body of an answer read with `open`, as text, or the kind of error
+/// that ended it.
+fn opened_body(script: &str, step: usize) -> Result<String, std::io::ErrorKind> {
+    let (address, _thread) = peer(script.as_bytes().to_vec(), step);
+    let opened = open(&get(&format!("http://{address}/s")), &options()).unwrap();
+    let mut body = String::new();
+    let mut reader = opened.body;
+    let mut buf = [0u8; 3];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => return Ok(body),
+            Ok(n) => body.push_str(std::str::from_utf8(&buf[..n]).unwrap()),
+            Err(e) => return Err(e.kind()),
+        }
+    }
+}
+
+#[test]
+fn an_opened_answer_gives_its_head_and_then_its_body_as_it_comes() {
+    for step in [usize::MAX, 1] {
+        let until_close = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: 1\n\ndata: 2\n\n";
+        assert_eq!(opened_body(until_close, step), Ok("data: 1\n\ndata: 2\n\n".to_string()), "by {step}");
+        // A length ends the body there, whatever follows it.
+        let sized = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nabcdEXTRA";
+        assert_eq!(opened_body(sized, step), Ok("abcd".to_string()), "by {step}");
+        // A close before the length is an error, never a short body.
+        let short = "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc";
+        assert_eq!(opened_body(short, step), Err(std::io::ErrorKind::UnexpectedEof), "by {step}");
+        let interim = "HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 204 No Content\r\n\r\n";
+        assert_eq!(opened_body(interim, step), Ok(String::new()), "by {step}");
+    }
+    let (address, _thread) = peer(b"HTTP/1.1 200 OK\r\nX-A: b\r\n\r\n".to_vec(), 1);
+    let opened = open(&get(&format!("http://{address}/s")), &options()).unwrap();
+    assert_eq!((opened.head.status, opened.head.header("x-a")), (200, Some("b")));
+    let (address, _thread) = peer(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n0\r\n\r\n".to_vec(), 1);
+    assert!(matches!(open(&get(&format!("http://{address}/s")), &options()), Err(Error::Malformed(_))));
+    let (address, _thread) = peer(b"HTTP/1.1 200 OK\r\nX-A".to_vec(), 1);
+    assert!(matches!(open(&get(&format!("http://{address}/s")), &options()), Err(Error::Malformed(_))));
+}
+
 #[test]
 fn a_peer_that_sends_a_broken_answer_gets_an_error() {
     let cases: [(&str, fn(&Error) -> bool); 4] = [
@@ -617,3 +681,65 @@ fn refusals_timeouts_and_a_trickling_peer_are_told_apart() {
     assert_eq!(send(&get(&format!("http://{address}/")), &quick), Err(Error::Timeout));
     slow_body.join().unwrap();
 }
+
+#[test]
+fn a_write_is_given_at_most_a_slice_so_the_deadline_is_checked_between_slices() {
+    // On macOS the timeout of a socket counts each wait for room, not the
+    // whole `write`, so a large one to a slow reader never ends. A reader
+    // that takes everything at once shows what one `write` was given.
+    let (listener, address) = bind();
+    let reader = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut all = Vec::new();
+        stream.read_to_end(&mut all).unwrap();
+        all.len()
+    });
+    let stream = std::net::TcpStream::connect(address).unwrap();
+    let mut within = Within { stream, deadline: Instant::now() + Duration::from_secs(30) };
+    assert_eq!(within.write(&vec![0u8; 4 * WRITE_SLICE]).unwrap(), WRITE_SLICE);
+    drop(within);
+    assert_eq!(reader.join().unwrap(), WRITE_SLICE);
+}
+
+#[test]
+fn a_peer_that_reads_slowly_cannot_hold_a_request_past_the_deadline() {
+    // A body far bigger than the socket buffers, and a peer that takes
+    // 64 KiB every 50 ms and gives up after 3 s. Each `write` makes some
+    // progress, so a timeout that is set once never fires.
+    let (listener, address) = bind();
+    let peer = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let started = Instant::now();
+        let mut buf = vec![0u8; 64 * 1024];
+        while started.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(50));
+            if stream.read(&mut buf).unwrap_or(0) == 0 {
+                break;
+            }
+        }
+    });
+    let request = Request::new("POST", &format!("http://{address}/")).unwrap().body(&vec![b'x'; 32 * 1024 * 1024]);
+    let quick = Options { timeout: Duration::from_millis(500), ..options() };
+    let started = Instant::now();
+    assert_eq!(send(&request, &quick), Err(Error::Timeout));
+    assert!(started.elapsed() < Duration::from_millis(1500), "{:?}", started.elapsed());
+    peer.join().unwrap();
+}
+
+#[test]
+fn looking_up_a_host_has_the_deadline_too() {
+    // A lookup that takes 1.5 s, against a deadline in 200 ms.
+    let started = Instant::now();
+    let slow = resolve(started + Duration::from_millis(200), || {
+        std::thread::sleep(Duration::from_millis(1500));
+        Ok(Vec::new())
+    });
+    assert_eq!(slow, Err(Error::Timeout));
+    assert!(started.elapsed() < Duration::from_millis(1000), "{:?}", started.elapsed());
+    // A quick one is found, and its failure is told as a failure to connect.
+    let address: SocketAddr = "127.0.0.1:80".parse().unwrap();
+    assert_eq!(resolve(Instant::now() + Duration::from_secs(30), move || Ok(vec![address])), Ok(vec![address]));
+    let refused = resolve(Instant::now() + Duration::from_secs(30), || Err(std::io::ErrorKind::NotFound.into()));
+    assert_eq!(refused, Err(Error::Connect(std::io::ErrorKind::NotFound)));
+}
+mod websocket;

@@ -9,7 +9,7 @@ from Rattle.syntax.specs.Grammar.Patterns use
     alternative, at_fields_end, at_range, is_inclusive, pat
 from Rattle.syntax.specs.Grammar.Types use block_like, expr, operand, path, segment, type
 from Rattle.syntax.specs.Grammar.Words use
-    antt, at_literal, at_path, at_plain_path, borrow_access, const_or_mut, hinted, hints,
+    antt, at_literal, at_path, at_plain_path, borrow_access, const_or_mut, hinted, hints, inner_hints,
     identifier, lifetime
 from Rattle.syntax.specs.Input use Input, front
 from Rattle.syntax.specs.ItemText use item_len
@@ -176,7 +176,9 @@ statement =
       · flag ";"
 
 abbrev pub statements : Rule (Ast (Sort.many Sort.statement))
-statements = just <· token at_block · until (at_list_end CloseBrace) (hinted statement)
+statements = just <· token at_block
+    <· (when (next "#" and second "!") (inner_hints >>= λ _. is true) ∣ is false)
+    · until (at_list_end CloseBrace) (hinted statement)
 
 unfoldable pub block : Rule (Ast (Sort.many Sort.statement))
 block = statements ~ "}"
@@ -267,7 +269,11 @@ keyword_expr structs =
         (is Ast.async_closure <· any_token · closure structs)
     ∣ "async" ⇒ is Ast.async · flag "move" · clauses · block
     ∣ when (next "#")
-        (hints true >>= λ _. when (next "|" or next "||" or next "move") (closure structs) ∣ fail)
+        (hints true >>= λ _.
+          when (next "async" and closure_is_second)
+            (is Ast.async_closure <· any_token · closure structs)
+          ∣ when (next "|" or next "||" or next "move") (closure structs)
+          ∣ fail)
     ∣ fail
 
 unfoldable pub primary : (structs : Bool) → Rule (Ast Sort.expr)

@@ -113,6 +113,7 @@ asks late: ^<antt_values::machine::Machine>::force_slow -> <antt_values::machine
 ^<antt_text::copy::Walk>::fields_tell$	fuel: its one caller takes one from the 32 of `CALLS_THAT_WAIT` first, and returns at 0
 ^<antt_text::copy::Walk>::levels_behind$	eight levels (`FIELDS_DEEP`): it goes on into `levels_within` with `deep` one less, and returns at 0
 ^<antt_text::show::Shape>::lay$	at most as deep as the display has lines (`Room::lines`, 40 for a goal): each call of it by itself lies one line further from the first, and a run goes no further than that
+^antt_matches::rec::together::one_part::<[^{]*>$	three levels at most: the block that it hands to `together` is numbered by its members' places and keeps every call between them. A part of such a block is one connected component of its calls, so where `one_part` hands such a part on, `the_parts_of_the_calls` finds one component and `together` cuts no further. (Two levels where the first block is numbered by places too, as `FunctionId` says and antt-refiner's `El::functions` does.)
 
 # ---- reads the kernel's own text alone
 antt_terms::sexp::	as deep as the constant `prelude::DEFS`, whose parentheses nest 17 deep, with a level more for each binder of a `lam`: the module is `pub(crate)`, and outside the tests `prelude::install` alone calls it

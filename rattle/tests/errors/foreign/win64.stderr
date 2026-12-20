@@ -1,0 +1,89 @@
+error: a value that is passed to or from foreign code here has a field whose layout that code doesn't know
+ --> win64.rt:8:5
+  |
+8 |     fn holds(holder: Holder<Option<u8>>);
+  |     ^
+
+error: expected `extern "C" fn() -> ()`, found `extern "win64" fn() -> ()`
+  --> win64.rt:17:5
+   |
+17 |     callback
+   |     ^^^^^^^^
+
+error: expected `extern "win64" fn() -> ()`, found `extern "C" fn() -> ()`
+  --> win64.rt:21:5
+   |
+21 |     c_callback
+   |     ^^^^^^^^^^
+
+error: expected `fn() -> ()`, found `extern "win64" fn() -> ()`
+  --> win64.rt:25:5
+   |
+25 |     callback
+   |     ^^^^^^^^
+
+error: expected `extern "win64" fn() -> ()`, found `unsafe extern "win64" fn() -> ()`
+  --> win64.rt:29:5
+   |
+29 |     risky
+   |     ^^^^^
+
+error: this needs an `unsafe` block
+  --> win64.rt:33:5
+   |
+33 |     pointer();
+   |     ^^^^^^^^^
+
+error: this call passes a value that foreign code can't take, or whose type is generic
+  --> win64.rt:37:5
+   |
+37 |     pointer(Holder(value));
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+
+error: a borrowed value doesn't live long enough
+  --> win64.rt:43:1
+   |
+43 | }
+   | ^
+note: the borrow is at win64.rt:42:13
+   |
+42 |     pointer(&local)
+   |             ^^^^^^
+
+error: a field here is private
+  --> win64.rt:48:13
+   |
+48 |     pointer.0
+   |             ^
+
+error: a field here is private
+  --> win64.rt:52:13
+   |
+52 |     pointer.0
+   |             ^
+
+error: a field here is private
+  --> win64.rt:56:13
+   |
+56 |     pointer.0 = other;
+   |             ^
+
+error: a field here is private
+  --> win64.rt:63:13
+   |
+63 |     pointer.0 = other;
+   |             ^
+
+error: expected `extern "C" fn(u64) -> u64`, found `extern "win64" fn(u64) -> u64`
+  --> win64.rt:67:5
+   |
+67 |     pointer as extern "C" fn(u64) -> u64
+   |     ^^^^^^^
+
+error: expected `extern "win64" fn(u64) -> u64`, found `extern "C" fn(u64) -> u64`
+  --> win64.rt:71:5
+   |
+71 |     pointer as extern "win64" fn(u64) -> u64
+   |     ^^^^^^^
+
+found 14 errors

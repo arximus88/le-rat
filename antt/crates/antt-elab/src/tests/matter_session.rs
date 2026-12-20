@@ -162,13 +162,6 @@ const ROWS: &[(&str, &str, &str, &str, &str)] = &[
         r#"{"code":"mutual-functions-differ-in-level-parameters","declared":"g = scratch.T.g","first":"f = scratch.T.f","first_levels":["ℓ"],"levels":[]}"#,
     ),
     (
-        "mutual\n  data E : Type 0 where\n    ez : E\n    es : O → E\n  data O : Type 0 where\n    os : E → O\n\nmutual\n  f : E → ℕ\n  f ez = zero\n  f (es o) = zero\n\n  g : O → Type 0\n  g (os e) = ℕ\n",
-        "g",
-        "g",
-        "`g`'s result type lives in another universe than the block's earlier functions': one eliminator serves the whole block, with ONE motive universe — the result types of a `mutual` block's functions must all be in the same `Type κ`; declare `g` before the block: the block's functions do not all call each other",
-        r#"{"code":"mutual-functions-in-different-universes","first":"f = scratch.T.f","function":"g = scratch.T.g","parted":{"first":["g = scratch.T.g"],"then":["f = scratch.T.f"]}}"#,
-    ),
-    (
         "abbrev bad : ℕ\nbad = true\n\nruleset OnBad = (bad)\n",
         "OnBad",
         "bad",
@@ -267,7 +260,10 @@ fn each_reason_why_a_file_is_no_module_has_its_data() {
     let room = std::env::temp_dir().join(format!("antt-matter-no-module-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&room);
     let put = |at: &str, text: &str| {
-        let path = room.join(at);
+        // (by its parts, as the sentence writes a path)
+        let path = at
+            .split('/')
+            .fold(room.clone(), |path, part| path.join(part));
         std::fs::create_dir_all(path.parent().expect("a folder")).expect("made");
         std::fs::write(&path, text).expect("written");
         path

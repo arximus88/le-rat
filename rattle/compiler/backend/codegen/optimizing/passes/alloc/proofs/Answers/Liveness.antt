@@ -437,6 +437,35 @@ liveness-ranges_of-add_ranges-requires known =
             known.requires.1, known.requires.2),
           refl))
 
+pub liveness-ranges_of-propagate-blocks-requires :
+    goal.liveness-ranges_of-propagate-blocks-requires-goal
+liveness-ranges_of-propagate-blocks-requires known =
+    let same_0 = sym (
+      bridge.element_is known.args.live.old.lasts known.args.v.id known.element-live-lasts.value
+        register_alloc-types.End known.element-live-lasts.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.live.old.use_defs known.in-To.row
+        known.element-live-use_defs.value
+        (record {
+          point = 0;
+          block = 0;
+          origin = register_alloc-types.LiveIn;
+          earlier = register_alloc-types.End;
+        })
+        known.element-live-use_defs.is) in
+    let same : get_or known.args.live.old.use_defs known.in-To.row no_use
+        ≡ known.element-live-use_defs.value = sym same_1 in
+    let f = known.requires.0.0 in
+    let R = known.requires.0.2 in
+    let inside =
+      (R.rows known.in-To.row (
+        Linked-to
+          ((simp (same_0, same_1) at
+            (bridge.beside known.element-live-lasts.value known.in-To.is)).0)
+          (R.lasts known.args.v.id known.requires.2))).0 in
+    (f, known.args.vs.old.count, known.requires.2, known.requires.0.1, R,
+      rw same at inside, known.requires.0.3, known.requires.1.count, known.requires.0.5)
+
 two_records : (B P block p : ℕ) (o : Origin) (l₀ l₁ l₂ : Liveness) (v₀ v₁ v₂ : VRegs)
     → Recording l₀ l₁ v₀.count block p o
     → Same v₀ v₁

@@ -3,6 +3,7 @@
 
 //! The command line.
 
+use crate::{host, paths};
 use driver::Tests;
 use limits::{CompilationConfig, EffortConfig};
 use runtime::RuntimeConfig;
@@ -137,6 +138,13 @@ options of link and verdict:
   --stack-size BYTES   the stack size to use when `ulimit -s` is too large (default: 8 MiB)
   --table-space BYTES  room for the tables that generic code builds (default: 256 MiB)
 
+option of the steps that read source and write no proof (interface, codegen-interface, shims,
+mir, bodies, expand, test-list, and object with --baseline):
+  --target NAME     x86_64-linux (default), or x86_64-windows, for which a file NAME.windows.rt
+                    takes the place of NAME.rt where both are there. A step that makes or checks
+                    a proof refuses it, since nothing models Windows yet, and so does build, which
+                    writes only ELF files
+
 option of theorem, and of verdict with no --image:
   --processor NAME  x86-64-v3 (default) or x86-64-v4+vbmi2+vnni+vpopcntdq, which needs VBMI
                     too. A theorem has the code of each `asm fn` that runs on it, and a verdict
@@ -190,6 +198,8 @@ pub struct Arguments<'a> {
     editions: Vec<(&'a str, u16)>,
     pub output: &'a str,
     pub inputs: Vec<&'a str>,
+    /// Where in the words each of them was.
+    input_at: Vec<usize>,
     pub interfaces: Vec<&'a str>,
     pub codegen_interfaces: Vec<&'a str>,
     pub codegen_output: Option<&'a str>,
@@ -226,6 +236,8 @@ pub struct Arguments<'a> {
     table_space: u64,
     pub uses_avx512: bool,
     pub foreign_stack: u64,
+    /// Whether a `.windows.rt` file stands in for its `.rt` file.
+    pub is_windows: bool,
     search_depth: u32,
     effort: EffortConfig,
     pub tests: Tests,
@@ -236,9 +248,9 @@ pub struct Arguments<'a> {
 
 impl<'a> Arguments<'a> {
     pub fn parse(words: &'a [String]) -> Result<Self, String> {
-        let mut words = words.iter();
+        let mut words = words.iter().enumerate();
         let mut arguments = Arguments {
-            step: parse_step(words.next().map_or("", |word| word.as_str()))?,
+            step: parse_step(words.next().map_or("", |(_, word)| word.as_str()))?,
             crate_name: "",
             library_crates: Vec::new(),
             features: Vec::new(),
@@ -247,6 +259,7 @@ impl<'a> Arguments<'a> {
             editions: Vec::new(),
             output: "",
             inputs: Vec::new(),
+            input_at: Vec::new(),
             interfaces: Vec::new(),
             codegen_interfaces: Vec::new(),
             codegen_output: None,
@@ -282,6 +295,7 @@ impl<'a> Arguments<'a> {
             table_space: limits::DEFAULT_TABLE_SPACE_BYTES,
             uses_avx512: false,
             foreign_stack: limits::DEFAULT_FOREIGN_STACK_BYTES,
+            is_windows: false,
             search_depth: limits::DEFAULT_SEARCH_DEPTH,
             effort: EffortConfig::default(),
             tests: Tests::Erased,
@@ -291,11 +305,12 @@ impl<'a> Arguments<'a> {
         };
 
         let mut allows_unproved = false;
-        while let Some(word) = words.next() {
+        while let Some((position, word)) = words.next() {
             if word.starts_with("-O") || word.as_str() == "--baseline" {
                 arguments.set_level(word.as_str())?;
             } else if !word.starts_with("--") {
                 arguments.inputs.push(word.as_str());
+                arguments.input_at.push(position);
             } else if word.as_str() == "--help" {
                 return Err(String::from(USAGE));
             } else if word.as_str() == "--unproved" {
@@ -323,7 +338,7 @@ impl<'a> Arguments<'a> {
                 arguments.skips_callees = true;
             } else if word.as_str() == "--no-fallback" {
                 arguments.refuses_fallback = true;
-            } else if let Some(value) = words.next() {
+            } else if let Some((_, value)) = words.next() {
                 arguments.set(word.as_str(), value.as_str())?;
             } else {
                 return Err(format!("error: `{word}` needs a value"));
@@ -349,6 +364,7 @@ impl<'a> Arguments<'a> {
             return Err(String::from("error: only `interpret` takes `--seed`"));
         }
         arguments.check_image()?;
+        arguments.check_target()?;
         arguments.check_processor()?;
         arguments.check_mir()?;
         if arguments.is_trial && !matches!(arguments.step, Step::Theorem) {
@@ -436,6 +452,111 @@ impl<'a> Arguments<'a> {
             return Err(String::from("error: only `build` takes `--incremental` or `--watch`"));
         }
         Ok(())
+    }
+
+    /// The words, with each source root spelled with `/` if the program that runs the compiler gets paths with
+    /// `\`, which is Windows. The loader reads only `/`. On another host the words are as they came.
+    pub fn for_this_host(words: Vec<String>) -> Result<Vec<String>, String> {
+        if host::splits_at_backslash() {
+            Arguments::with_slashed_roots(words)
+        } else {
+            Ok(words)
+        }
+    }
+
+    /// The words, with the source root of the step (or of each crate, for `build`) spelled by [`paths`]. No other
+    /// word changes, since the others are options and files that are not source, and Windows reads those as
+    /// they are. The words have to parse.
+    pub fn with_slashed_roots(mut words: Vec<String>) -> Result<Vec<String>, String> {
+        let (reads_roots, is_build, at) = {
+            let arguments = Arguments::parse(&words)?;
+            (
+                arguments.reads_roots(),
+                matches!(arguments.step, Step::Build),
+                arguments.input_at.clone(),
+            )
+        };
+        if !reads_roots {
+            return Ok(words);
+        }
+        for position in at {
+            if let Some(word) = words.get_mut(position) {
+                *word = if is_build {
+                    paths::slashed_crate(word)?
+                } else {
+                    paths::slashed(word)?
+                };
+            }
+        }
+        Ok(words)
+    }
+
+    /// Whether the step's inputs are the roots of crates, which the loader reads.
+    fn reads_roots(&self) -> bool {
+        match self.step {
+            Step::Build
+            | Step::Interface
+            | Step::CodegenInterface
+            | Step::Shims
+            | Step::Mir
+            | Step::Bodies
+            | Step::Expand
+            | Step::Contracts
+            | Step::Theorem
+            | Step::TestList => true,
+            Step::Object => matches!(self.level(), Level::Baseline),
+            Step::Export
+            | Step::Imports
+            | Step::Link
+            | Step::Interpret
+            | Step::Logic
+            | Step::Typing
+            | Step::Verdict => false,
+        }
+    }
+
+    /// A step that makes or checks a proof refuses Windows, so that no Windows source stands behind a verdict. A
+    /// step that reads no source has nothing for the target to change, so it refuses it too.
+    fn check_target(&self) -> Result<(), String> {
+        let reads_source = match self.step {
+            Step::Build
+            | Step::Interface
+            | Step::CodegenInterface
+            | Step::Shims
+            | Step::Mir
+            | Step::Bodies
+            | Step::Expand
+            | Step::TestList => true,
+            Step::Object => matches!(self.level(), Level::Baseline),
+            Step::Export
+            | Step::Imports
+            | Step::Link
+            | Step::Interpret
+            | Step::Logic
+            | Step::Contracts
+            | Step::Theorem
+            | Step::Typing
+            | Step::Verdict => false,
+        };
+        if self.is_windows && matches!(self.step, Step::Build) {
+            return Err(String::from(
+                "error: `build` writes only ELF files, so it can't make a program for `--target x86_64-windows` yet: `object --baseline --target x86_64-windows` compiles a crate for it",
+            ));
+        }
+        if !self.is_windows || reads_source {
+            return Ok(());
+        }
+        if matches!(
+            self.step,
+            Step::Logic | Step::Contracts | Step::Theorem | Step::Typing | Step::Verdict
+        ) {
+            return Err(String::from(
+                "error: this step makes or checks a proof, and no model of Windows or proof of how it relates to Rattle exists yet, so it refuses `--target x86_64-windows`",
+            ));
+        }
+        Err(String::from(
+            "error: this step reads no source, so it takes no `--target x86_64-windows`",
+        ))
     }
 
     fn check_processor(&self) -> Result<(), String> {
@@ -615,6 +736,7 @@ impl<'a> Arguments<'a> {
             "--table-space" => self.table_space = parse_size(value)?,
             "--processor" => self.uses_avx512 = parse_processor(value)?,
             "--foreign-stack" => self.foreign_stack = parse_size(value)?,
+            "--target" => self.is_windows = parse_target(value)?,
             "--threads" => self.threads = Some(parse_count(value)?),
             "--seed" => self.seed = Some(parse_amount(value)?),
             _ => set_effort(&mut self.effort, option, value)?,
@@ -829,6 +951,15 @@ fn parse_processor(word: &str) -> Result<bool, String> {
         "x86-64-v3" => Ok(false),
         "x86-64-v4+vbmi2+vnni+vpopcntdq" => Ok(true),
         _ => Err(format!("error: unknown processor `{word}`")),
+    }
+}
+
+/// Whether it is Windows. The only other target is Linux, which is the default.
+fn parse_target(word: &str) -> Result<bool, String> {
+    match word {
+        "x86_64-linux" => Ok(false),
+        "x86_64-windows" => Ok(true),
+        _ => Err(format!("error: unknown target `{word}`")),
     }
 }
 

@@ -1,0 +1,127 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The headers at the start of the file: the DOS stub, the signature, the COFF and optional headers and the
+//! section table. Each field is set in the order of the PE specification, which is cited by the section title.
+
+use crate::format::*;
+use crate::imports::{self, Dll};
+use crate::layout::{all_parts, Layout, Part};
+
+/// "MS-DOS Stub (Image Only)": the 64-byte header, as Microsoft's linker writes it, and the 16-bit program that
+/// prints that the file is not for DOS. Only `e_magic` ("MZ") and the offset of the signature, at 0x3C, matter
+/// to Windows.
+pub(crate) fn write_dos_stub(out: &mut Vec<u8>) {
+    let start = out.len();
+    put_u16s(out, &[0x5a4d, 0x90, 3, 0, 4, 0, 0xffff, 0, 0xb8, 0, 0, 0, 0x40, 0]);
+    out.resize(start + 0x3c, 0);
+    put_u32s(out, &[DOS_STUB_BYTES as u32]);
+    // push cs; pop ds; mov dx, 0x0e; mov ah, 9; int 0x21; mov ax, 0x4c01; int 0x21
+    out.extend_from_slice(&[0x0e, 0x1f, 0xba, 0x0e, 0x00, 0xb4, 0x09, 0xcd, 0x21, 0xb8, 0x01, 0x4c, 0xcd, 0x21]);
+    out.extend_from_slice(b"This program cannot be run in DOS mode.\r\r\n$");
+    out.resize(start + DOS_STUB_BYTES as usize, 0);
+}
+
+/// "COFF File Header (Object and Image)". A time stamp of 0 keeps the file the same on every run, and an image
+/// has no symbol table.
+fn write_coff_header(out: &mut Vec<u8>, layout: &Layout) {
+    put_u16s(out, &[MACHINE_AMD64, layout.section_count() as u16]);
+    put_u32s(out, &[0, 0, 0]); // TimeDateStamp, PointerToSymbolTable, NumberOfSymbols
+    put_u16s(out, &[OPTIONAL_HEADER_BYTES as u16, FILE_CHARACTERISTICS]);
+}
+
+/// "Optional Header Standard Fields (Image Only)", "Optional Header Windows-Specific Fields (Image Only)" and
+/// "Optional Header Data Directories (Image Only)". `entry` is the entry point's address in the image.
+fn write_optional_header(out: &mut Vec<u8>, layout: &Layout, imports: &[Dll], entry: u64) {
+    let code = layout.raw_size(Part::Text);
+    let initialized = layout.raw_size(Part::Rodata)
+        + layout.raw_size(Part::Imports)
+        + layout.raw_size(Part::Data)
+        + layout.raw_size(Part::Relocations);
+
+    put_u16s(out, &[MAGIC_PE32_PLUS]);
+    out.extend_from_slice(&[0, 0]); // MajorLinkerVersion, MinorLinkerVersion
+    let uninitialized = layout.memory(Part::Data) as u32 - layout.contents(Part::Data) as u32;
+    put_u32s(out, &[code as u32, initialized as u32, uninitialized]);
+    put_u32s(out, &[entry as u32, layout.rva(Part::Text) as u32]); // AddressOfEntryPoint, BaseOfCode
+
+    put_u64s(out, &[IMAGE_BASE]);
+    put_u32s(out, &[SECTION_ALIGNMENT as u32, FILE_ALIGNMENT as u32]);
+    // Operating system, image and subsystem versions.
+    put_u16s(out, &[MAJOR_VERSION, 0, 0, 0, MAJOR_VERSION, 0]);
+    // Win32VersionValue, SizeOfImage, SizeOfHeaders, CheckSum
+    put_u32s(out, &[0, layout.image_size() as u32, layout.headers_size() as u32, 0]);
+    put_u16s(out, &[SUBSYSTEM_CONSOLE, DLL_CHARACTERISTICS]);
+    put_u64s(out, &[STACK_RESERVE, STACK_COMMIT, HEAP_RESERVE, HEAP_COMMIT]);
+    put_u32s(out, &[0, DIRECTORY_COUNT]); // LoaderFlags, NumberOfRvaAndSizes
+
+    let mut directories = [(0u32, 0u32); 16];
+    if !imports.is_empty() {
+        let (address_start, address_size) = imports::address_tables(imports);
+        let section = layout.rva(Part::Imports);
+        directories[DIRECTORY_IMPORT] = (section as u32, ((imports.len() as u64 + 1) * IMPORT_DIRECTORY_BYTES) as u32);
+        directories[DIRECTORY_IAT] = ((section + address_start) as u32, address_size as u32);
+    }
+    if layout.is_present(Part::Relocations) {
+        directories[DIRECTORY_RELOCATION] =
+            (layout.rva(Part::Relocations) as u32, layout.contents(Part::Relocations) as u32);
+    }
+    // "Optional Header Data Directories (Image Only)": entry 6 is the debug directory, which ends `.rdata`.
+    let debug = layout.rva(Part::Rodata) + layout.debug_offset();
+    assert!(debug <= 0xffff_ffff); // an address in the image, which is at most 4 GiB
+    directories[DIRECTORY_DEBUG] = (debug as u32, DEBUG_ENTRY_BYTES as u32); // (28)
+    for (address, size) in directories {
+        put_u32s(out, &[address, size]);
+    }
+}
+
+/// "Section Table (Section Headers)". The section's size in memory is not rounded up, and the pointer is zero
+/// for a section that has no bytes in the file.
+fn write_section_table(out: &mut Vec<u8>, layout: &Layout) {
+    for part in all_parts() {
+        if !layout.is_present(part) {
+            continue;
+        }
+        out.extend_from_slice(&Layout::name(part));
+        put_u32s(
+            out,
+            &[
+                layout.memory(part) as u32,
+                layout.rva(part) as u32,
+                layout.raw_size(part) as u32,
+                layout.raw_offset(part) as u32,
+                0, // PointerToRelocations
+                0, // PointerToLinenumbers
+            ],
+        );
+        put_u16s(out, &[0, 0]); // NumberOfRelocations, NumberOfLinenumbers
+        put_u32s(out, &[Layout::flags(part)]);
+    }
+}
+
+/// "Debug Directory (Image Only)": one entry of type `IMAGE_DEBUG_TYPE_REPRO`, and its data, which follows it. `data`
+/// is the data's address in the image. The hash is zero, and so is `PointerToRawData`: `build_id::seal` fills both in,
+/// since only it sees the whole file. `Characteristics` is reserved. `TimeDateStamp` and the version fields stay 0: the
+/// file has no date, and "a stamp value of 0 does not represent a real or meaningful date/time stamp".
+pub(crate) fn write_debug_directory(out: &mut Vec<u8>, data: u64) {
+    assert!(data <= 0xffff_ffff); // an address in the image, which is at most 4 GiB
+    put_u32s(out, &[0, 0]); // Characteristics, TimeDateStamp
+    put_u16s(out, &[0, 0]); // MajorVersion, MinorVersion
+    // Type, SizeOfData (the constant 36), AddressOfRawData, PointerToRawData
+    put_u32s(out, &[DEBUG_TYPE_REPRO, DEBUG_DATA_BYTES as u32, data as u32, 0]);
+    put_u32s(out, &[BUILD_ID_BYTES as u32]); // the data: the hash's length (the constant 32), and then the hash
+    out.resize(out.len() + BUILD_ID_BYTES as usize, 0);
+}
+
+/// The headers, padded with zeros to `SizeOfHeaders`.
+pub fn write(layout: &Layout, imports: &[Dll], entry: u64) -> Vec<u8> {
+    let mut out = Vec::new();
+    write_dos_stub(&mut out);
+    // "Signature (Image Only)"
+    out.extend_from_slice(&SIGNATURE);
+    write_coff_header(&mut out, layout);
+    write_optional_header(&mut out, layout, imports, entry);
+    write_section_table(&mut out, layout);
+    out.resize(layout.headers_size() as usize, 0);
+    out
+}

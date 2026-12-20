@@ -22,3 +22,9 @@ mod macro_modules;
 mod paths;
 #[cfg(test)]
 mod statics;
+#[cfg(test)]
+mod windows_build;
+#[cfg(test)]
+mod windows_files;
+#[cfg(test)]
+mod windows_paths;

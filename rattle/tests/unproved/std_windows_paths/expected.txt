@@ -1,0 +1,236 @@
+p	C:\a\b	comps=disk:C,\,a,b	back=b,a,\,C:	root=true	abs=true	parent=C:\a	name=b	stem=b	ext=<none>	anc=C:\a\b|C:\a|C:\	pops=C:\a|C:\
+p	C:/a/b	comps=disk:C,\,a,b	back=b,a,\,C:	root=true	abs=true	parent=C:/a	name=b	stem=b	ext=<none>	anc=C:/a/b|C:/a|C:/	pops=C:/a|C:/
+p	c:\a	comps=disk:C,\,a	back=a,\,c:	root=true	abs=true	parent=c:\	name=a	stem=a	ext=<none>	anc=c:\a|c:\	pops=c:\
+p	C:a	comps=disk:C,a	back=a,C:	root=false	abs=false	parent=C:	name=a	stem=a	ext=<none>	anc=C:a|C:	pops=C:
+p	C:	comps=disk:C	back=C:	root=false	abs=false	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=C:	pops=
+p	c:	comps=disk:C	back=c:	root=false	abs=false	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=c:	pops=
+p	C:.	comps=disk:C	back=C:.	root=false	abs=false	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=C:.	pops=
+p	C:.\a	comps=disk:C,a	back=a,C:.	root=false	abs=false	parent=C:.	name=a	stem=a	ext=<none>	anc=C:.\a|C:.	pops=C:.
+p	C:\	comps=disk:C,\	back=\,C:	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=C:\	pops=
+p	C:/	comps=disk:C,\	back=\,C:	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=C:/	pops=
+p	C:\a\	comps=disk:C,\,a	back=a,\,C:	root=true	abs=true	parent=C:\	name=a	stem=a	ext=<none>	anc=C:\a\|C:\	pops=C:\
+p	C:\a\\b	comps=disk:C,\,a,b	back=b,a,\,C:	root=true	abs=true	parent=C:\a	name=b	stem=b	ext=<none>	anc=C:\a\\b|C:\a|C:\	pops=C:\a|C:\
+p	C:\a\.\b\..\c	comps=disk:C,\,a,b,..,c	back=c,..,b,a,\,C:	root=true	abs=true	parent=C:\a\.\b\..	name=c	stem=c	ext=<none>	anc=C:\a\.\b\..\c|C:\a\.\b\..|C:\a\.\b|C:\a|C:\	pops=C:\a\.\b\..|C:\a\.\b|C:\a|C:\
+p	C:\a b\c.txt	comps=disk:C,\,a b,c.txt	back=c.txt,a b,\,C:	root=true	abs=true	parent=C:\a b	name=c.txt	stem=c	ext=txt	anc=C:\a b\c.txt|C:\a b|C:\	pops=C:\a b|C:\
+p	C:\Program Files\x\y.tar.gz	comps=disk:C,\,Program Files,x,y.tar.gz	back=y.tar.gz,x,Program Files,\,C:	root=true	abs=true	parent=C:\Program Files\x	name=y.tar.gz	stem=y.tar	ext=gz	anc=C:\Program Files\x\y.tar.gz|C:\Program Files\x|C:\Program Files|C:\	pops=C:\Program Files\x|C:\Program Files|C:\
+p	C:\a\b.	comps=disk:C,\,a,b.	back=b.,a,\,C:	root=true	abs=true	parent=C:\a	name=b.	stem=b	ext=	anc=C:\a\b.|C:\a|C:\	pops=C:\a|C:\
+p	C:\.hidden	comps=disk:C,\,.hidden	back=.hidden,\,C:	root=true	abs=true	parent=C:\	name=.hidden	stem=.hidden	ext=<none>	anc=C:\.hidden|C:\	pops=C:\
+p	C:\a\..	comps=disk:C,\,a,..	back=..,a,\,C:	root=true	abs=true	parent=C:\a	name=<none>	stem=<none>	ext=<none>	anc=C:\a\..|C:\a|C:\	pops=C:\a|C:\
+p	1:\a	comps=1:,a	back=a,1:	root=false	abs=false	parent=1:	name=a	stem=a	ext=<none>	anc=1:\a|1:|	pops=1:|
+p	:\a	comps=:,a	back=a,:	root=false	abs=false	parent=:	name=a	stem=a	ext=<none>	anc=:\a|:|	pops=:|
+p	CC:\a	comps=CC:,a	back=a,CC:	root=false	abs=false	parent=CC:	name=a	stem=a	ext=<none>	anc=CC:\a|CC:|	pops=CC:|
+p	\\server\share\x	comps=unc:server|share,\,x	back=x,\,\\server\share	root=true	abs=true	parent=\\server\share\	name=x	stem=x	ext=<none>	anc=\\server\share\x|\\server\share\	pops=\\server\share\
+p	//server/share/x	comps=unc:server|share,\,x	back=x,\,//server/share	root=true	abs=true	parent=//server/share/	name=x	stem=x	ext=<none>	anc=//server/share/x|//server/share/	pops=//server/share/
+p	\\server\share	comps=unc:server|share,\	back=\,\\server\share	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\server\share	pops=
+p	\\server\share\	comps=unc:server|share,\	back=\,\\server\share	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\server\share\	pops=
+p	\\server\share\a\b.txt	comps=unc:server|share,\,a,b.txt	back=b.txt,a,\,\\server\share	root=true	abs=true	parent=\\server\share\a	name=b.txt	stem=b	ext=txt	anc=\\server\share\a\b.txt|\\server\share\a|\\server\share\	pops=\\server\share\a|\\server\share\
+p	\\server	comps=\,server	back=server,\	root=true	abs=false	parent=\	name=server	stem=server	ext=<none>	anc=\\server|\	pops=\
+p	\\server\	comps=\,server	back=server,\	root=true	abs=false	parent=\	name=server	stem=server	ext=<none>	anc=\\server\|\	pops=\
+p	\\\\server\share	comps=\,server,share	back=share,server,\	root=true	abs=false	parent=\\\\server	name=share	stem=share	ext=<none>	anc=\\\\server\share|\\\\server|\	pops=\\\\server|\
+p	\\?\C:\a\b	comps=vdisk:C,\,a,b	back=b,a,\,\\?\C:	root=true	abs=true	parent=\\?\C:\a	name=b	stem=b	ext=<none>	anc=\\?\C:\a\b|\\?\C:\a|\\?\C:\	pops=\\?\C:\a|\\?\C:\
+p	\\?\c:\a	comps=vdisk:C,\,a	back=a,\,\\?\c:	root=true	abs=true	parent=\\?\c:\	name=a	stem=a	ext=<none>	anc=\\?\c:\a|\\?\c:\	pops=\\?\c:\
+p	\\?\C:	comps=vdisk:C	back=\\?\C:	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\?\C:	pops=
+p	\\?\C:\	comps=vdisk:C,\	back=\,\\?\C:	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\?\C:\	pops=
+p	\\?\C:x	comps=verb:C:x	back=\\?\C:x	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\?\C:x	pops=
+p	\\?\C:x\y	comps=verb:C:x,\,y	back=y,\,\\?\C:x	root=true	abs=true	parent=\\?\C:x\	name=y	stem=y	ext=<none>	anc=\\?\C:x\y|\\?\C:x\	pops=\\?\C:x\
+p	\\?\c:x	comps=verb:c:x	back=\\?\c:x	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\?\c:x	pops=
+p	\\?\C:\a\.\b\..\c	comps=vdisk:C,\,a,.,b,..,c	back=c,..,b,.,a,\,\\?\C:	root=true	abs=true	parent=\\?\C:\a\.\b\..	name=c	stem=c	ext=<none>	anc=\\?\C:\a\.\b\..\c|\\?\C:\a\.\b\..|\\?\C:\a\.\b|\\?\C:\a\.|\\?\C:\a|\\?\C:\	pops=\\?\C:\a\.\b\..|\\?\C:\a\.\b|\\?\C:\a\.|\\?\C:\a|\\?\C:\
+p	\\?\C:\a/b	comps=vdisk:C,\,a/b	back=a/b,\,\\?\C:	root=true	abs=true	parent=\\?\C:\	name=a/b	stem=a/b	ext=<none>	anc=\\?\C:\a/b|\\?\C:\	pops=\\?\C:\
+p	\\?\C:/a	comps=vdisk:C,\,a	back=a,\,\\?\C:	root=true	abs=true	parent=\\?\C:/	name=a	stem=a	ext=<none>	anc=\\?\C:/a|\\?\C:/	pops=\\?\C:/
+p	\\?\UNC\srv\sh\f	comps=vunc:srv|sh,\,f	back=f,\,\\?\UNC\srv\sh	root=true	abs=true	parent=\\?\UNC\srv\sh\	name=f	stem=f	ext=<none>	anc=\\?\UNC\srv\sh\f|\\?\UNC\srv\sh\	pops=\\?\UNC\srv\sh\
+p	\\?\UNC\srv\sh	comps=vunc:srv|sh	back=\\?\UNC\srv\sh	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\?\UNC\srv\sh	pops=
+p	\\?\UNC\srv	comps=vunc:srv|	back=\\?\UNC\srv	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\?\UNC\srv	pops=
+p	\\?\UNC\	comps=vunc:|	back=\\?\UNC\	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\?\UNC\	pops=
+p	\\?\pipe\x	comps=verb:pipe,\,x	back=x,\,\\?\pipe	root=true	abs=true	parent=\\?\pipe\	name=x	stem=x	ext=<none>	anc=\\?\pipe\x|\\?\pipe\	pops=\\?\pipe\
+p	\\?\	comps=verb:	back=\\?\	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\?\	pops=
+p	\\?\a\	comps=verb:a,\	back=\,\\?\a	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\?\a\	pops=
+p	//?/C:/a	comps=unc:?|C:,\,a	back=a,\,//?/C:	root=true	abs=true	parent=//?/C:/	name=a	stem=a	ext=<none>	anc=//?/C:/a|//?/C:/	pops=//?/C:/
+p	\\.\NUL	comps=dev:NUL,\	back=\,\\.\NUL	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\.\NUL	pops=
+p	\\.\COM42	comps=dev:COM42,\	back=\,\\.\COM42	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\.\COM42	pops=
+p	\\.\foo\bar	comps=dev:foo,\,bar	back=bar,\,\\.\foo	root=true	abs=true	parent=\\.\foo\	name=bar	stem=bar	ext=<none>	anc=\\.\foo\bar|\\.\foo\	pops=\\.\foo\
+p	//./NUL	comps=dev:NUL,\	back=\,//./NUL	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=//./NUL	pops=
+p	\\.\C:\a	comps=dev:C:,\,a	back=a,\,\\.\C:	root=true	abs=true	parent=\\.\C:\	name=a	stem=a	ext=<none>	anc=\\.\C:\a|\\.\C:\	pops=\\.\C:\
+p	\\.\	comps=dev:,\	back=\,\\.\	root=true	abs=true	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\\.\	pops=
+p	\a	comps=\,a	back=a,\	root=true	abs=false	parent=\	name=a	stem=a	ext=<none>	anc=\a|\	pops=\
+p	/a	comps=\,a	back=a,\	root=true	abs=false	parent=/	name=a	stem=a	ext=<none>	anc=/a|/	pops=/
+p	\	comps=\	back=\	root=true	abs=false	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=\	pops=
+p	/	comps=\	back=\	root=true	abs=false	parent=<none>	name=<none>	stem=<none>	ext=<none>	anc=/	pops=
+p	a	comps=a	back=a	root=false	abs=false	parent=	name=a	stem=a	ext=<none>	anc=a|	pops=
+p	a\b	comps=a,b	back=b,a	root=false	abs=false	parent=a	name=b	stem=b	ext=<none>	anc=a\b|a|	pops=a|
+p	a/b	comps=a,b	back=b,a	root=false	abs=false	parent=a	name=b	stem=b	ext=<none>	anc=a/b|a|	pops=a|
+p	a\b/c	comps=a,b,c	back=c,b,a	root=false	abs=false	parent=a\b	name=c	stem=c	ext=<none>	anc=a\b/c|a\b|a|	pops=a\b|a|
+p	./a	comps=.,a	back=a,.	root=false	abs=false	parent=.	name=a	stem=a	ext=<none>	anc=./a|.|	pops=.|
+p	.\a	comps=.,a	back=a,.	root=false	abs=false	parent=.	name=a	stem=a	ext=<none>	anc=.\a|.|	pops=.|
+p	.	comps=.	back=.	root=false	abs=false	parent=	name=<none>	stem=<none>	ext=<none>	anc=.|	pops=
+p	..	comps=..	back=..	root=false	abs=false	parent=	name=<none>	stem=<none>	ext=<none>	anc=..|	pops=
+p	..\a	comps=..,a	back=a,..	root=false	abs=false	parent=..	name=a	stem=a	ext=<none>	anc=..\a|..|	pops=..|
+p	a\..	comps=a,..	back=..,a	root=false	abs=false	parent=a	name=<none>	stem=<none>	ext=<none>	anc=a\..|a|	pops=a|
+p	a/./b	comps=a,b	back=b,a	root=false	abs=false	parent=a	name=b	stem=b	ext=<none>	anc=a/./b|a|	pops=a|
+p	a//b	comps=a,b	back=b,a	root=false	abs=false	parent=a	name=b	stem=b	ext=<none>	anc=a//b|a|	pops=a|
+p	a\	comps=a	back=a	root=false	abs=false	parent=	name=a	stem=a	ext=<none>	anc=a\|	pops=
+p	a/	comps=a	back=a	root=false	abs=false	parent=	name=a	stem=a	ext=<none>	anc=a/|	pops=
+p	.hidden	comps=.hidden	back=.hidden	root=false	abs=false	parent=	name=.hidden	stem=.hidden	ext=<none>	anc=.hidden|	pops=
+p	a.b	comps=a.b	back=a.b	root=false	abs=false	parent=	name=a.b	stem=a	ext=b	anc=a.b|	pops=
+p	a.b.c	comps=a.b.c	back=a.b.c	root=false	abs=false	parent=	name=a.b.c	stem=a.b	ext=c	anc=a.b.c|	pops=
+p	a.	comps=a.	back=a.	root=false	abs=false	parent=	name=a.	stem=a	ext=	anc=a.|	pops=
+p	..a	comps=..a	back=..a	root=false	abs=false	parent=	name=..a	stem=.	ext=a	anc=..a|	pops=
+p	...	comps=...	back=...	root=false	abs=false	parent=	name=...	stem=..	ext=	anc=...|	pops=
+p	a\.b	comps=a,.b	back=.b,a	root=false	abs=false	parent=a	name=.b	stem=.b	ext=<none>	anc=a\.b|a|	pops=a|
+p	x\y.rs	comps=x,y.rs	back=y.rs,x	root=false	abs=false	parent=x	name=y.rs	stem=y	ext=rs	anc=x\y.rs|x|	pops=x|
+p	x\y.tar.gz	comps=x,y.tar.gz	back=y.tar.gz,x	root=false	abs=false	parent=x	name=y.tar.gz	stem=y.tar	ext=gz	anc=x\y.tar.gz|x|	pops=x|
+p	x\y\	comps=x,y	back=y,x	root=false	abs=false	parent=x	name=y	stem=y	ext=<none>	anc=x\y\|x|	pops=x|
+p	\\server\share\x\	comps=unc:server|share,\,x	back=x,\,\\server\share	root=true	abs=true	parent=\\server\share\	name=x	stem=x	ext=<none>	anc=\\server\share\x\|\\server\share\	pops=\\server\share\
+p	C:\a\\	comps=disk:C,\,a	back=a,\,C:	root=true	abs=true	parent=C:\	name=a	stem=a	ext=<none>	anc=C:\a\\|C:\	pops=C:\
+p	\a\b	comps=\,a,b	back=b,a,\	root=true	abs=false	parent=\a	name=b	stem=b	ext=<none>	anc=\a\b|\a|\	pops=\a|\
+p	\\?\C:\a\	comps=vdisk:C,\,a	back=a,\,\\?\C:	root=true	abs=true	parent=\\?\C:\	name=a	stem=a	ext=<none>	anc=\\?\C:\a\|\\?\C:\	pops=\\?\C:\
+p	\\?\UNC\srv\sh\f\	comps=vunc:srv|sh,\,f	back=f,\,\\?\UNC\srv\sh	root=true	abs=true	parent=\\?\UNC\srv\sh\	name=f	stem=f	ext=<none>	anc=\\?\UNC\srv\sh\f\|\\?\UNC\srv\sh\	pops=\\?\UNC\srv\sh\
+j	C:\a	b	C:\a\b
+j	C:\a\\	b	C:\a\\b
+j	C:\a/	b	C:\a/b
+j	C:/a	b/c	C:/a\b/c
+j	C:\a	D:\x	D:\x
+j	C:\a	D:x	D:x
+j	C:\a\b	\x	C:\x
+j	C:\a\b	/x	C:/x
+j	C:	x	C:x
+j	C:	\x	C:\x
+j	C:\\	x	C:\\x
+j	C:	D:x	D:x
+j	C:a	b	C:a\b
+j	\\s\h\a	\b	\\s\h\b
+j	\\s\h\a	b	\\s\h\a\b
+j	a	\\s\h\b	\\s\h\b
+j	<empty>	a	a
+j	a	<empty>	a\
+j	<empty>	<empty>	<empty>
+j	a	b	a\b
+j	a/	b	a/b
+j	\\?\C:\a	.\b\.\c	\\?\C:\a\b\c
+j	\\?\C:\a	\b	\\?\C:\b
+j	\\?\C:\a	D:\b	D:\b
+j	\\?\C:\a	<empty>	\\?\C:\a\
+j	\\?\C:\a	b/c	\\?\C:\a\b\c
+j	\\?\C:\a	..\..\..\b	\\?\C:\b
+j	\\?\C:	x	\\?\C:\x
+j	\\?\C:\\	x	\\?\C:\x
+j	\\?\UNC\srv\sh	x	\\?\UNC\srv\sh\x
+j	\\?\UNC\srv\sh\a	..\..\b	\\?\UNC\srv\sh\b
+j	\\?\pipe\x	y	\\?\pipe\x\y
+j	\\.\NUL	x	\\.\NUL\x
+j	\\.\COM1	..\x	\\.\COM1\..\x
+j	\a	\b	\b
+j	\a	C:\b	C:\b
+j	a	C:b	C:b
+j	C:\a	\\srv\sh	\\srv\sh
+j	C:\a	\\srv\sh\x	\\srv\sh\x
+j	x	.	x\.
+j	x\y	..	x\y\..
+j	C:\a	\\?\D:\x	\\?\D:\x
+j	C:\a	//?/D:/x	//?/D:/x
+j	a	b\c	a\b\c
+j	C:/	x	C:/x
+r	C:/a/b	C:\a\b	eq=true	cmp=equal	starts=true	ends=true	strip=
+r	c:\a	C:\a	eq=true	cmp=equal	starts=true	ends=true	strip=
+r	a//b	a\b	eq=true	cmp=equal	starts=true	ends=true	strip=
+r	a/./b	a/b	eq=true	cmp=equal	starts=true	ends=true	strip=
+r	//server/share/x	\\server\share\x	eq=true	cmp=equal	starts=true	ends=true	strip=
+r	C:\a	C:\b	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	C:\a	C:a	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	C:\a	D:\a	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	C:\a	c:\A	eq=false	cmp=greater	starts=false	ends=false	strip=<err>
+r	\a	C:\a	eq=false	cmp=greater	starts=false	ends=false	strip=<err>
+r	C:\a\b	C:\a	eq=false	cmp=greater	starts=true	ends=false	strip=b
+r	C:\a	C:\a\b	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	C:\a\b	C:	eq=false	cmp=greater	starts=true	ends=false	strip=\a\b
+r	C:\a\b	C:\	eq=false	cmp=greater	starts=true	ends=false	strip=a\b
+r	C:\a\b	C:a	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	C:\a\b	a	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	C:\a\b	b	eq=false	cmp=less	starts=false	ends=true	strip=<err>
+r	C:\a\b	a\b	eq=false	cmp=less	starts=false	ends=true	strip=<err>
+r	C:\a\b	\a\b	eq=false	cmp=less	starts=false	ends=true	strip=<err>
+r	\\srv\sh\x	//srv/sh	eq=false	cmp=greater	starts=true	ends=false	strip=x
+r	\\srv\sh\x	\\srv\sh	eq=false	cmp=greater	starts=true	ends=false	strip=x
+r	\\srv\sh\x	\\srv\other\x	eq=false	cmp=greater	starts=false	ends=false	strip=<err>
+r	\\srv\sh\x	x	eq=false	cmp=less	starts=false	ends=true	strip=<err>
+r	\\?\C:\a	\\?\c:\a	eq=true	cmp=equal	starts=true	ends=true	strip=
+r	\\?\C:\a	C:\a	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	\\?\C:\a/b	\\?\C:\a\b	eq=false	cmp=greater	starts=false	ends=false	strip=<err>
+r	\\?\C:\a\.\b	\\?\C:\a\b	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	\\?\C:\a	\\?\C:	eq=false	cmp=greater	starts=true	ends=false	strip=\a
+r	\\?\UNC\s\h\x	\\?\UNC\s\h	eq=false	cmp=greater	starts=true	ends=false	strip=\x
+r	\\?\UNC\s\h	\\s\h	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	\\.\NUL	//./NUL	eq=true	cmp=equal	starts=true	ends=true	strip=
+r	\\.\NUL	\\.\nul	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	A	a	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	a.b	a	eq=false	cmp=greater	starts=false	ends=false	strip=<err>
+r	a	<empty>	eq=false	cmp=greater	starts=true	ends=true	strip=a
+r	<empty>	<empty>	eq=true	cmp=equal	starts=true	ends=true	strip=
+r	<empty>	a	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	a	a/	eq=true	cmp=equal	starts=true	ends=true	strip=
+r	a\	a	eq=true	cmp=equal	starts=true	ends=true	strip=
+r	.	<empty>	eq=false	cmp=greater	starts=true	ends=true	strip=.
+r	./a	a	eq=false	cmp=less	starts=false	ends=true	strip=<err>
+r	a/..	a	eq=false	cmp=greater	starts=true	ends=false	strip=..
+r	a\b\c	b\c	eq=false	cmp=less	starts=false	ends=true	strip=<err>
+r	a\b\c	c	eq=false	cmp=less	starts=false	ends=true	strip=<err>
+r	a\b\c	a\b	eq=false	cmp=greater	starts=true	ends=false	strip=c
+r	ab	a	eq=false	cmp=greater	starts=false	ends=false	strip=<err>
+r	ab\c	b/c	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	C:\a	C:\	eq=false	cmp=greater	starts=true	ends=false	strip=a
+r	C:	C:\\	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	\\?\C:\a	\\?\C:\a\b	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+r	C:\a\b	D:\a\b	eq=false	cmp=less	starts=false	ends=false	strip=<err>
+e	C:\a\b.txt	c.rs	name=C:\a\c.rs	with_ext=C:\a\b.c.rs	set_ext=true	add_ext=C:\a\b.txt.c.rs	true
+e	C:\a\b.txt	<empty>	name=C:\a\	with_ext=C:\a\b	set_ext=true	add_ext=C:\a\b.txt	true
+e	C:\a\b	o	name=C:\a\o	with_ext=C:\a\b.o	set_ext=true	add_ext=C:\a\b.o	true
+e	C:\a\b.txt	o	name=C:\a\o	with_ext=C:\a\b.o	set_ext=true	add_ext=C:\a\b.txt.o	true
+e	C:\a\b.tar.gz	zip	name=C:\a\zip	with_ext=C:\a\b.tar.zip	set_ext=true	add_ext=C:\a\b.tar.gz.zip	true
+e	C:\a\b.txt	<empty>	name=C:\a\	with_ext=C:\a\b	set_ext=true	add_ext=C:\a\b.txt	true
+e	C:\a\.hidden	x	name=C:\a\x	with_ext=C:\a\.hidden.x	set_ext=true	add_ext=C:\a\.hidden.x	true
+e	C:\	x	name=C:\x	with_ext=C:\	set_ext=false	add_ext=C:\	false
+e	C:	x	name=C:x	with_ext=C:	set_ext=false	add_ext=C:	false
+e	\\srv\sh	x	name=\\srv\sh\x	with_ext=\\srv\sh	set_ext=false	add_ext=\\srv\sh	false
+e	\\srv\sh\f	g	name=\\srv\sh\g	with_ext=\\srv\sh\f.g	set_ext=true	add_ext=\\srv\sh\f.g	true
+e	\\?\C:\a\b.txt	rs	name=\\?\C:\a\rs	with_ext=\\?\C:\a\b.rs	set_ext=true	add_ext=\\?\C:\a\b.txt.rs	true
+e	a\b	..	name=a\..	with_ext=a\b...	set_ext=true	add_ext=a\b...	true
+e	<empty>	x	name=x	with_ext=	set_ext=false	add_ext=	false
+e	.	x	name=.\x	with_ext=.	set_ext=false	add_ext=.	false
+e	..	x	name=..\x	with_ext=..	set_ext=false	add_ext=..	false
+e	a\b\\	c	name=a\c	with_ext=a\b.c	set_ext=true	add_ext=a\b.c	true
+a	C:\a\b	C:\a\b
+a	C:/a/b	C:\a\b
+a	c:\a\.\b\..\c	c:\a\c
+a	C:\a\..\..\..	C:\
+a	C:\\a\\b	C:\a\b
+a	C:\	C:\
+a	C:\a\b\\	C:\a\b\
+a	C:\a/b\c	C:\a\b\c
+a	\\server\share\x	\\server\share\x
+a	\\server\share\a\..\b	\\server\share\b
+a	\\server\share	\\server\share
+a	//server/share/x/	\\server\share\x\
+a	\\?\C:\a\.\b\..\c	\\?\C:\a\.\b\..\c
+a	\\?\C:\a/b	\\?\C:\a/b
+a	\\?\UNC\s\h\x\..	\\?\UNC\s\h\x\..
+a	\\.\COM42	\\.\COM42
+a	\\.\foo\..\bar	\\.\bar
+a	C:\Program Files\x	C:\Program Files\x
+a	a	C:\work\dir\a
+a	x\..\a	C:\work\dir\a
+a	.\a\.	C:\work\dir\a
+a	\x	C:\x
+a	\x\..\..	C:\
+a	C:x	C:\work\dir\x
+a	c:x	C:\work\dir\x
+a	C:	C:\work\dir
+a	c:	C:\work\dir
+a	Z:x	Z:\x
+a	Z:	Z:\
+a	..\..	C:\
+a	..	C:\work
+a	C:..\x	C:\work\x
+a	C:x\y\	C:\work\dir\x\y\
+a	a/b/	C:\work\dir\a\b\
+a	.	C:\work\dir
+a	\\?\x	\\?\x
+a	\a b\c	C:\a b\c

@@ -1495,84 +1495,21 @@ hs n (holds (suc m)) = hs m (holds m)"##,
         ],
     ),
     (
-        "11.9.3, 3 (a): the members' fixed parameters differ",
+        "11.9.3, 3: a fixed parameter beside a parameter column, in members a call joins",
         "MutualBlock",
         &[r##"data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
 data Li (A : Type 0) : Type 0 where
   nl : Li A
   cn : A → Li A → Li A
 abbrev mutual
   f : Li ℕ → ℕ
   f nl = zero
-  f (cn a t) = f t
-  g : Li Bool → ℕ
-  g nl = zero
-  g (cn a t) = g t"##],
-    ),
-    (
-        "11.9.3, 1: two data types in one block",
-        "MutualBlock",
-        &[r##"data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
-data Li (A : Type 0) : Type 0 where
-  nl : Li A
-  cn : A → Li A → Li A
-abbrev mutual
-  f : ℕ → ℕ
-  f zero = zero
-  f (suc n) = f n
-  g : Li ℕ → ℕ
-  g nl = zero
-  g (cn a t) = g t"##],
-    ),
-    (
-        "11.9.3, 3: a fixed parameter beside a parameter column",
-        "MutualBlock",
-        &[r##"data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
-data Li (A : Type 0) : Type 0 where
-  nl : Li A
-  cn : A → Li A → Li A
-abbrev mutual
-  f : Li ℕ → ℕ
-  f nl = zero
-  f (cn a t) = f t
+  f (cn a t) = g ℕ t
   g : (A : Type 0) → Li A → ℕ
   g A nl = zero
   g A (cn a t) = g A t"##],
-    ),
-    (
-        "11.9.3, 5: motives in two universes",
-        "MutualBlock",
-        &[r##"data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
-data Li (A : Type 0) : Type 0 where
-  nl : Li A
-  cn : A → Li A → Li A
-abbrev mutual
-  f : ℕ → Bool
-  f zero = true
-  f (suc n) = f n
-  g : ℕ → Type 0
-  g zero = Bool
-  g (suc n) = g n"##],
     ),
     (
         "R.18.3-MutualBlock-two-data-types (the harness's text: its calls descend nowhere, so 11.9.2 refuses first)",
@@ -1762,21 +1699,6 @@ const NO_TUPLE: &[(&str, &str, &str, &str)] = &[
   g (suc n) = plus (f n) (g n)"##,
     ),
     (
-        "a member that matches nothing, which nothing calls; no call is at fault",
-        r##"abbrev mutual
-  f : ℕ → ⊥ → ℕ
-  f n y = elim y [ ]
-  g : ℕ → ℕ
-  g zero = zero
-  g (suc n) = g n"##,
-        "at member 0: NoRecursionVariable member 0: [], calls: false, called: false",
-        r##"abbrev g : ℕ → ℕ
-g zero = zero
-g (suc n) = g n
-abbrev f : ℕ → ⊥ → ℕ
-f n y = elim y [ ]"##,
-    ),
-    (
         "a member that matches nothing, which the block calls",
         r##"abbrev mutual
   f : ℕ → ℕ
@@ -1792,28 +1714,6 @@ g zero = zero
 g (suc n) = f n"##,
     ),
     (
-        "the third member matches nothing; the first two are blameless",
-        r##"abbrev mutual
-  f : ℕ → ℕ
-  f zero = zero
-  f (suc n) = g n
-  g : ℕ → ℕ
-  g zero = zero
-  g (suc n) = f n
-  k : ℕ → ℕ
-  k n = n"##,
-        "at member 2: NoRecursionVariable member 2: [], calls: false, called: false",
-        r##"abbrev mutual
-  f : ℕ → ℕ
-  f zero = zero
-  f (suc n) = g n
-  g : ℕ → ℕ
-  g zero = zero
-  g (suc n) = f n
-abbrev k : ℕ → ℕ
-k n = n"##,
-    ),
-    (
         "a member that matches nothing, calls the block and is called by it",
         r##"abbrev mutual
   f : ℕ → ℕ
@@ -1827,39 +1727,6 @@ f zero = zero
 f (suc n) = f n
 abbrev g : ℕ → ℕ
 g n = f n"##,
-    ),
-    (
-        "no call at all, and a member that matches nothing",
-        r##"abbrev mutual
-  f : ℕ → ℕ
-  f zero = zero
-  f (suc n) = zero
-  g : ℕ → ℕ
-  g x = zero"##,
-        "at member 1: NoRecursionVariable member 1: [], calls: false, called: false",
-        r##"abbrev f : ℕ → ℕ
-f zero = zero
-f (suc n) = zero
-abbrev g : ℕ → ℕ
-g x = zero"##,
-    ),
-    (
-        "a member whose one column with a constructor has a variable in some clause, at a type with no Below",
-        r##"abbrev mutual
-  a : T1 → ℕ
-  a t0 = zero
-  a y = zero
-  b : T2 → ℕ
-  b u0 = zero
-  b (u1 x r) = zero"##,
-        "at member 0: NoRecursionVariable member 0: [0 NoBelow { closed_by: Mutual, in_every_clause: false }], calls: false, called: false",
-        r##"abbrev mutual
-  a : T1 → ℕ
-  a t0 = zero
-  a (t1 y) = zero
-  b : T2 → ℕ
-  b u0 = zero
-  b (u1 x r) = zero"##,
     ),
     (
         "a call descends only from a column on which its caller cannot recurse: a variable in some clause, and no Below",
@@ -2024,46 +1891,4 @@ fn a_block_with_no_tuple_is_refused_for_the_reason_that_holds_where_it_holds() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
-}
-
-#[test]
-fn two_data_types_in_one_block_are_told_at_the_member_that_differs() {
-    let block = r##"abbrev mutual
-  f : ℕ → ℕ
-  f zero = zero
-  f (suc n) = g n
-  g : ℕ → ℕ
-  g zero = zero
-  g (suc n) = f n
-  k : Bool → ℕ
-  k true = zero
-  k false = zero"##;
-    assert_eq!(the_block_ends_in(block), "at member 2: MutualBlock ");
-}
-
-/// Forty members with three columns each stand before the fault. A search that went through their choices first would not end.
-#[test]
-fn a_late_fault_is_found_without_going_through_the_earlier_members_choices() {
-    let mut before = "abbrev mutual\n".to_owned();
-    for i in 0..40 {
-        before += &format!(
-            "  f{i} : ℕ → ℕ → ℕ → ℕ\n  f{i} zero zero zero = zero\n  f{i} (suc a) (suc b) (suc c) = zero\n"
-        );
-    }
-    for (last, line) in [
-        (
-            "  g : ℕ → ℕ\n  g n = zero",
-            "at member 40: NoRecursionVariable member 40: [], calls: false, called: false",
-        ),
-        (
-            "  g : ℕ → ℕ\n  g zero = zero\n  g (suc n) = g (suc (suc n))",
-            "at call 0: NotStructural call 0 of member 40: 0 Neither",
-        ),
-        (
-            "  g : ℕ → ℕ → ℕ\n  g zero b = zero\n  g (suc a) zero = zero\n  g (suc a) (suc b) = plus (h a) (h b)\n  h : ℕ → ℕ\n  h zero = zero\n  h (suc n) = g n n",
-            "at call 0: NoChoiceServes call 0 in member 40 of member 41: 0 to 0; call 1 in member 40 of member 41: 1 to 0",
-        ),
-    ] {
-        assert_eq!(the_block_ends_in(&format!("{before}{last}")), line);
-    }
 }

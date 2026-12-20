@@ -205,30 +205,30 @@ keeping len Known known = record {
   is_fit = keeping_builds len Known known;
 }
 
-abbrev pub skip_hints_needs : (is_closure : Bool) → Condition
-skip_hints_needs is_closure cx acc text ok bad = ok acc (past (hints_len is_closure text) text)
+abbrev pub skip_hints_needs : (is_closure inner_only : Bool) → Condition
+skip_hints_needs is_closure inner_only cx acc text ok bad = ok acc (past (hints_len is_closure inner_only text) text)
 
 pub skip_hints_sound :
-    (is_closure : Bool) → IsSound (λ mark. S.skip_hints is_closure) (skip_hints_needs is_closure)
+    (is_closure inner_only : Bool) → IsSound (λ mark. S.skip_hints is_closure inner_only) (skip_hints_needs is_closure inner_only)
 unfolding S.skip_hints
-skip_hints_sound is_closure = (λ _ _ _ errors. errors,
-    λ cx base acc text ok bad. Ends.well acc (past (hints_len is_closure text) text) refl)
+skip_hints_sound is_closure inner_only = (λ _ _ _ errors. errors,
+    λ cx base acc text ok bad. Ends.well acc (past (hints_len is_closure inner_only text) text) refl)
 
-abbrev pub skip_hints_fits : (is_closure : Bool) → FitCondition
-skip_hints_fits is_closure acc text ok = ok acc (past (hints_len is_closure text) text)
+abbrev pub skip_hints_fits : (is_closure inner_only : Bool) → FitCondition
+skip_hints_fits is_closure inner_only acc text ok = ok acc (past (hints_len is_closure inner_only text) text)
 
 pub skip_hints_builds :
-    (is_closure : Bool) → IsFit (λ mark. S.skip_hints is_closure) (skip_hints_fits is_closure)
+    (is_closure inner_only : Bool) → IsFit (λ mark. S.skip_hints is_closure inner_only) (skip_hints_fits is_closure inner_only)
 unfolding S.skip_hints
-skip_hints_builds is_closure cx base ok state it =
-    built (past_spelled (hints_len is_closure state.rest) state.rest it.spelled) it.pushed it.above
+skip_hints_builds is_closure inner_only cx base ok state it =
+    built (past_spelled (hints_len is_closure inner_only state.rest) state.rest it.spelled) it.pushed it.above
       it.unless_failed
 
-abbrev pub skip_hints : (is_closure : Bool) → Rule
-skip_hints is_closure = record {
-  steps = λ mark. S.skip_hints is_closure;
-  Needs = skip_hints_needs is_closure;
-  is_sound = skip_hints_sound is_closure;
-  Fits = skip_hints_fits is_closure;
-  is_fit = skip_hints_builds is_closure;
+abbrev pub skip_hints : (is_closure inner_only : Bool) → Rule
+skip_hints is_closure inner_only = record {
+  steps = λ mark. S.skip_hints is_closure inner_only;
+  Needs = skip_hints_needs is_closure inner_only;
+  is_sound = skip_hints_sound is_closure inner_only;
+  Fits = skip_hints_fits is_closure inner_only;
+  is_fit = skip_hints_builds is_closure inner_only;
 }

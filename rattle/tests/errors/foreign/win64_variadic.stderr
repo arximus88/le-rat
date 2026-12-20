@@ -1,0 +1,7 @@
+error: `...` isn't supported, in a variadic function or in a range
+ --> win64_variadic.rt:8:36
+  |
+8 |     fn printf(format: *const u8, ...) -> i32;
+  |                                    ^
+
+found 1 error

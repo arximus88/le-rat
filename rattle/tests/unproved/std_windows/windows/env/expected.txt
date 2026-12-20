@@ -1,0 +1,25 @@
+== environment
+pid=<number> cpus=16        (the Windows machine has 16 processors)
+env ok
+exit=0
+== environment, two processors
+pid=<number> cpus=2
+env ok
+exit=0
+== paths
+paths ok
+exit=0
+== exitcode
+exit=15
+== temp_dir with TMP of 100 to 32,000 characters
+TMP of 100 characters: temp ok 101 exit=0
+TMP of 250 characters: temp ok 251 exit=0
+TMP of 259 characters: temp ok 260 exit=0
+TMP of 260 characters: temp ok 261 exit=0
+TMP of 261 characters: temp ok 35 exit=0    (the system leaves TMP out: TEMP and a backslash)
+TMP of 300 characters: temp ok 35 exit=0
+TMP of 32000 characters: temp ok 35 exit=0
+== argprint against the C runtime
+drive exit 0, 5771 chars    (got_clean.txt must equal ../args/expected_c.txt except cases 55 and 56)
+== process id
+shell says N; program says pid=N cpus=16 env ok

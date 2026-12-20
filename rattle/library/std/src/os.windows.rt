@@ -1,0 +1,13 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! What is particular to an operating system.
+//!
+//! This file takes the place of `os.rt` when `--target x86_64-windows` is given, and is `os.rt` with one more line,
+//! `pub mod windows;`. `tests/unproved/std_windows.sh` fails if the two differ in anything else.
+
+pub mod fd;
+pub mod linux;
+pub mod raw;
+pub mod unix;
+pub mod windows;

@@ -298,7 +298,7 @@ impl Emitter {
                 Value::Copy(place) | Value::Move(place) => self.draft.places().ty(place),
                 Value::Constant(ty, _) => ty,
             };
-            if cx.lang_of(ty) == Some(LangItem::ExternFn) {
+            if matches!(cx.lang_of(ty), Some(LangItem::ExternFn | LangItem::Win64Fn)) {
                 let target = self.pointed_callee(cx, ty);
                 return (target, self.operands(cx, Some(pointer), values, None));
             }

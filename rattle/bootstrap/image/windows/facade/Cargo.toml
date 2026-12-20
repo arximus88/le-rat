@@ -1,0 +1,17 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "antt-facade"
+edition = "2024"
+
+[lib]
+path = "../facade/src/lib.rs"
+
+[dependencies]
+antt-elab = { path = "../antt/crates/antt-elab" }
+antt-meter = { path = "../antt/crates/antt-meter" }
+antt-native = { path = "../antt/crates/antt-native" }
+antt-process-sys = { path = "../antt/crates/antt-process-sys" }
+antt-terms = { path = "../antt/crates/antt-terms" }
+antt-text = { path = "../antt/crates/antt-text" }

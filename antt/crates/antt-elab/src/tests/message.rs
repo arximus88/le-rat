@@ -1586,6 +1586,7 @@ fn what_blames_antt_is_worded_in_known_places() {
                 .expect("under src")
                 .display()
                 .to_string();
+            let name = crate::tests::slashed(&name);
             (n > 0).then_some((name, n))
         })
         .collect();

@@ -1,0 +1,255 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! A Windows program spells the source roots on its command line with `/`, which is all that the loader reads.
+//! The spelling does not depend on the host, so it is tested here; Linux never calls it.
+
+use cli::arguments::Arguments;
+use cli::{host, paths};
+use driver::{LoadError, Session};
+use engine::Mode;
+use files::Memory;
+use limits::{CompilationConfig, EffortConfig};
+use pool::Pool;
+
+fn words(all: &[&str]) -> Vec<String> {
+    all.iter().map(|it| String::from(*it)).collect()
+}
+
+fn slashed(path: &str) -> String {
+    paths::slashed(path).expect("it has a spelling")
+}
+
+fn refusal(path: &str) -> String {
+    paths::slashed(path).expect_err("it has none")
+}
+
+#[test]
+fn a_backslash_becomes_a_slash() {
+    assert_eq!(slashed("C:\\x\\y\\lib.rt"), "C:/x/y/lib.rt");
+    assert_eq!(slashed("c:\\lib.rt"), "c:/lib.rt");
+    assert_eq!(slashed("..\\a.rt"), "../a.rt");
+    assert_eq!(slashed(".\\src\\lib.rt"), "./src/lib.rt");
+    assert_eq!(slashed("src\\library\\core\\src\\lib.rt"), "src/library/core/src/lib.rt");
+    assert_eq!(slashed("\\x\\lib.rt"), "/x/lib.rt");
+}
+
+#[test]
+fn a_path_with_slashes_is_not_changed() {
+    for path in ["C:/x/y/lib.rt", "lib.rt", "./src/lib.rt", "../a.rt", "/x/lib.rt", "//server/share/lib.rt", ""] {
+        assert_eq!(slashed(path), path);
+    }
+    // Not a drive: no letter before the colon.
+    assert_eq!(slashed("1:x\\lib.rt"), "1:x/lib.rt");
+}
+
+#[test]
+fn the_separators_may_be_mixed() {
+    assert_eq!(slashed("C:\\x/y\\lib.rt"), "C:/x/y/lib.rt");
+    assert_eq!(slashed("C:/x\\y/lib.rt"), "C:/x/y/lib.rt");
+    assert_eq!(slashed("..\\../a.rt"), "../../a.rt");
+}
+
+#[test]
+fn a_separator_at_the_end_stays_there() {
+    // It is no file, so the load says so, and names the path with the spelling that it read.
+    assert_eq!(slashed("src\\"), "src/");
+    assert_eq!(slashed("C:\\"), "C:/");
+}
+
+#[test]
+fn two_separators_at_the_start_are_refused() {
+    for path in [
+        "\\\\server\\share\\lib.rt",
+        "\\\\?\\C:\\x\\lib.rt",
+        "\\\\.\\C:\\x\\lib.rt",
+        "\\\\?\\UNC\\server\\share\\lib.rt",
+        "\\/server/share/lib.rt",
+        "/\\server\\share\\lib.rt",
+    ] {
+        let message = refusal(path);
+        assert!(message.starts_with("error: "), "{message}");
+        assert!(message.contains(path), "the message names the path as it was written: {message}");
+        assert!(message.contains("two separators"), "{message}");
+    }
+}
+
+#[test]
+fn a_drive_needs_a_separator_after_it() {
+    for path in ["C:lib.rt", "C:", "z:src\\lib.rt", "C:..\\a.rt"] {
+        let message = refusal(path);
+        assert!(message.starts_with("error: "), "{message}");
+        assert!(message.contains(path), "the message names the path as it was written: {message}");
+        assert!(message.contains("current folder of a drive"), "{message}");
+    }
+}
+
+#[test]
+fn a_crate_of_build_has_its_root_spelled() {
+    let spelled = |word: &str| paths::slashed_crate(word).expect("it has a spelling");
+    assert_eq!(spelled("app=C:\\x\\src\\lib.rt"), "app=C:/x/src/lib.rt");
+    assert_eq!(spelled("app=src\\lib.rt,core,alloc"), "app=src/lib.rt,core,alloc");
+    assert_eq!(spelled("app=src/lib.rt,core"), "app=src/lib.rt,core");
+    // A built crate is its `.rti`, which the loader does not read, so it is as it was written.
+    assert_eq!(spelled("core=\\\\?\\C:\\x\\core.rti"), "core=\\\\?\\C:\\x\\core.rti");
+    assert_eq!(spelled("core=C:\\x\\core.rti,alloc"), "core=C:\\x\\core.rti,alloc");
+    // `build` says what is wrong with a word with no `=`.
+    assert_eq!(spelled("app\\lib.rt"), "app\\lib.rt");
+
+    let message = paths::slashed_crate("app=\\\\server\\share\\lib.rt,core").expect_err("it has none");
+    assert!(message.contains("\\\\server\\share\\lib.rt"), "{message}");
+    let message = paths::slashed_crate("app=C:lib.rt").expect_err("it has none");
+    assert!(message.contains("C:lib.rt"), "{message}");
+}
+
+fn spelled(all: &[&str]) -> Vec<String> {
+    Arguments::with_slashed_roots(words(all)).expect("the words parse and have a spelling")
+}
+
+#[test]
+fn only_the_source_root_of_a_step_is_spelled() {
+    let before = [
+        "interface",
+        "--crate-name",
+        "app",
+        "--output",
+        "out\\app.interface",
+        "--interface",
+        "C:\\x\\core.interface",
+        "--env",
+        "app/NAME=a\\b",
+        "--antt",
+        "Lib.antt=specs\\Lib.antt",
+        "C:\\x\\src\\lib.rt",
+    ];
+    let mut after = words(&before);
+    after[11] = String::from("C:/x/src/lib.rt");
+    assert_eq!(spelled(&before), after);
+}
+
+#[test]
+fn the_inputs_of_a_step_that_reads_no_source_are_not_spelled() {
+    // An object file may be anywhere that Windows reads, such as a `\\?\` path.
+    let before = ["link", "--crate-name", "app", "--output", "app.exe", "--unproved", "\\\\?\\C:\\x\\a.o", "C:\\x\\b.o"];
+    assert_eq!(spelled(&before), words(&before));
+    let before = ["interpret", "--crate-name", "app", "--output", "o", "C:\\x\\app.mir"];
+    assert_eq!(spelled(&before), words(&before));
+}
+
+#[test]
+fn object_has_a_root_only_with_baseline() {
+    let before = ["object", "--crate-name", "app", "--output", "app.o", "--baseline", "C:\\x\\src\\lib.rt"];
+    assert_eq!(spelled(&before).last().map(String::as_str), Some("C:/x/src/lib.rt"));
+    let before = ["object", "--crate-name", "app", "--output", "app.o", "C:\\x\\app.bodies"];
+    assert_eq!(spelled(&before), words(&before));
+}
+
+#[test]
+fn every_crate_of_build_is_spelled() {
+    let before = [
+        "build",
+        "--crate-name",
+        "app",
+        "--output",
+        "out\\app.exe",
+        "--unproved",
+        "core=C:\\x\\core.rti",
+        "std=C:\\x\\std\\lib.rt,core",
+        "app=src\\lib.rt,std,core",
+    ];
+    let after = [
+        "build",
+        "--crate-name",
+        "app",
+        "--output",
+        "out\\app.exe",
+        "--unproved",
+        "core=C:\\x\\core.rti",
+        "std=C:/x/std/lib.rt,core",
+        "app=src/lib.rt,std,core",
+    ];
+    assert_eq!(spelled(&before), words(&after));
+}
+
+#[test]
+fn a_root_with_no_spelling_is_refused_with_its_path() {
+    let all = ["mir", "--crate-name", "app", "--output", "app.mir", "\\\\?\\C:\\x\\src\\lib.rt"];
+    let message = Arguments::with_slashed_roots(words(&all)).expect_err("it has none");
+    assert!(message.contains("\\\\?\\C:\\x\\src\\lib.rt"), "{message}");
+
+    // Words that don't parse are refused as they are without it.
+    let bad = ["mir", "--crate-name", "app", "src\\lib.rt"];
+    assert!(Arguments::with_slashed_roots(words(&bad)).is_err());
+}
+
+#[test]
+fn linux_is_not_a_host_that_spells() {
+    assert!(!host::splits_at_backslash());
+    let all = ["interface", "--crate-name", "app", "--output", "o", "src\\lib.rt", ];
+    assert_eq!(Arguments::for_this_host(words(&all)).expect("it parses"), words(&all));
+    // An invalid form is no error where `\` is an ordinary character.
+    let all = ["interface", "--crate-name", "app", "--output", "o", "C:lib.rt"];
+    assert_eq!(Arguments::for_this_host(words(&all)).expect("it parses"), words(&all));
+}
+
+const ROOT_FILES: [(&str, &str); 4] = [
+    ("src/lib.rt", "mod a;"),
+    ("src/a.rt", "mod b;"),
+    ("src/a/b.rt", ""),
+    ("src/c.rt", ""),
+];
+
+fn memory(prefix: &str, files: &[(&str, &str)]) -> Memory {
+    let mut memory = Memory::new();
+    for (path, text) in files {
+        memory.insert(format!("{prefix}{path}").as_str(), text.as_bytes().to_vec());
+    }
+    memory
+}
+
+fn load(files: &Memory, root: &str) -> Result<Vec<String>, (String, LoadError)> {
+    let (limits, effort) = (CompilationConfig::default(), EffortConfig::default());
+    let mut session = Session::new(Mode::OneShot, "app", limits, effort, Vec::new(), &[]);
+    session.load(files, root, &Pool::new(1))?;
+    Ok(session.modules().iter().map(|it| String::from(it.path())).collect())
+}
+
+/// The root that `interface` reads when it is given this one, spelled as a Windows program spells it.
+fn root_of(given: &str) -> String {
+    let all = ["interface", "--crate-name", "app", "--output", "app.interface", given];
+    let words = spelled(&all);
+    let arguments = Arguments::parse(&words).expect("the words parse");
+    match arguments.inputs.as_slice() {
+        [root] => String::from(*root),
+        _ => String::new(),
+    }
+}
+
+#[test]
+fn the_loader_finds_the_children_of_a_root_given_with_backslashes() {
+    for (given, prefix) in [
+        ("src\\lib.rt", ""),
+        (".\\src\\lib.rt", "./"),
+        ("C:\\x\\src\\lib.rt", "C:/x/"),
+        ("C:/x/src\\lib.rt", "C:/x/"),
+        ("..\\w\\src\\lib.rt", "../w/"),
+    ] {
+        let files = memory(prefix, &ROOT_FILES);
+        let root = root_of(given);
+        let found = load(&files, root.as_str()).expect("the children are found");
+        let expected = ["src/lib.rt", "src/a.rt", "src/a/b.rt"].map(|it| format!("{prefix}{it}"));
+        assert_eq!(found, expected, "root {given}");
+    }
+}
+
+#[test]
+fn without_the_spelling_the_loader_reads_beside_the_current_folder() {
+    // On Linux a `\` is a letter of a file name, so a file may be called `src\lib.rt`. This is what a Windows
+    // program did before: the root is read, and its children are looked for as `./a.rt`.
+    let mut files = Memory::new();
+    files.insert("src\\lib.rt", b"mod a;".to_vec());
+    files.insert("src/a.rt", Vec::new());
+    let (path, error) = load(&files, "src\\lib.rt").expect_err("the child is not found");
+    assert_eq!(path, "./a.rt");
+    assert!(format!("{error:?}").contains("Io"), "{error:?}");
+}

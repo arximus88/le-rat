@@ -12,15 +12,55 @@
       "columns": ["Linux x86-64", "Linux ARM64", "Linux RISC-V", "macOS Apple silicon", "Windows x86-64", "Windows ARM64", "iOS / iPadOS", "Android", "Web (WebAssembly)"],
       "rows": [
         {"capability": "AnTT proof checker runs on it", "cells": [
-          ["yes", "", 0], ["yes", "", 21], ["plan", "", 14], ["yes", "native build", 15], ["dev", "", 16], ["dev", "", 33], ["plan", "", 175], ["plan", "", 176], ["plan", "", 174]]},
+          ["yes", "", 0, {"areas": ["proofs"]}],
+          ["yes", "", 21, {"areas": ["proofs"]}],
+          ["dev", "", 14, {"areas": ["proofs"]}],
+          ["yes", "native build", 15, {"areas": ["proofs"]}],
+          ["dev", "", 16, {"areas": ["proofs"]}],
+          ["dev", "", 33, {"areas": ["proofs"]}],
+          ["dev", "", 175, {"areas": ["proofs"]}],
+          ["dev", "", 176, {"areas": ["proofs"]}],
+          ["dev", "", 174, {"areas": ["proofs"]}]]},
         {"capability": "Rattle compiler runs on it", "cells": [
-          ["yes", "", 0], ["dev", "", 21], ["plan", "", 14], ["plan", "use a Linux VM today", 15], ["plan", "", 16], ["plan", "", 16], ["plan", "", 175], ["plan", "", 176], ["plan", "", 174]]},
+          ["yes", "", 0, {"areas": ["compiler", "tooling"]}],
+          ["dev", "", 21, {"areas": ["compiler", "tooling"]}],
+          ["dev", "", 14, {"areas": ["compiler", "tooling"]}],
+          ["dev", "use a Linux VM today", 15, {"areas": ["compiler", "tooling"]}],
+          ["dev", "", 16, {"areas": ["compiler", "tooling"]}],
+          ["dev", "", 16, {"areas": ["compiler", "tooling"]}],
+          ["dev", "", 175, {"areas": ["compiler", "tooling"]}],
+          ["dev", "", 176, {"areas": ["compiler", "tooling"]}],
+          ["dev", "", 174, {"areas": ["compiler", "tooling"]}]]},
         {"capability": "Compiles programs for it", "cells": [
-          ["yes", "", 0], ["dev", "", 1], ["plan", "", 14], ["plan", "", 15], ["plan", "", 16], ["plan", "", 16], ["plan", "libraries", 15], ["plan", ".so with JNI", 19], ["plan", "wasm32 + WASI, 2027", 20]]},
+          ["yes", "", 0, {"areas": ["language", "library", "compiler"]}],
+          ["dev", "", 1, {"areas": ["language", "library", "compiler"]}],
+          ["dev", "", 14, {"areas": ["language", "library", "compiler"]}],
+          ["dev", "", 15, {"areas": ["language", "library", "compiler"]}],
+          ["dev", "", 16, {"areas": ["language", "library", "compiler"]}],
+          ["dev", "", 16, {"areas": ["language", "library", "compiler"]}],
+          ["dev", "libraries", 15, {"areas": ["language", "library", "compiler"]}],
+          ["dev", ".so with JNI", 19, {"areas": ["language", "library", "compiler"]}],
+          ["dev", "wasm32 + WASI, 2027", 20, {"areas": ["language", "library", "compiler"]}]]},
         {"capability": "Proofs reach", "cells": [
-          ["yes", "machine code (A3)", 0], ["dev", "machine code (A3)", 1], ["plan", "machine code (A3)", 14], ["plan", "machine code, OS assumed (A2)", 15], ["plan", "A2", 16], ["plan", "A2", 16], ["plan", "the program (A1)", 15], ["plan", "A2", 19], ["plan", "A2", 20]]},
-        {"capability": "CI on every pull request", "cells": [
-          ["dev", "landing gate", 5], ["yes", "AnTT build", 21], ["plan", "", 14], ["yes", "AnTT build", 15], ["dev", "", 33], ["dev", "", 33], ["plan", "", 15], ["plan", "", 19], ["plan", "", 20]]}
+          ["yes", "machine code", 0, {"areas": ["proofs"]}],
+          ["dev", "machine code", 1, {"areas": ["proofs"]}],
+          ["dev", "machine code", 14, {"areas": ["proofs"]}],
+          ["dev", "machine code, OS assumed", 15, {"areas": ["proofs"]}],
+          ["dev", "up to the OS", 16, {"areas": ["proofs"]}],
+          ["dev", "up to the OS", 16, {"areas": ["proofs"]}],
+          ["dev", "the program", 15, {"areas": ["proofs"]}],
+          ["dev", "up to the OS", 19, {"areas": ["proofs"]}],
+          ["dev", "up to the OS", 20, {"areas": ["proofs"]}]]},
+        {"capability": "CI on every pull request", "checks": ["AnTT build", "standard library check", "AnTT tests", "stack tests", "notes container"], "cells": [
+          ["dev", "landing gate", 5, {"checks": ["AnTT build", "standard library check", "AnTT tests", "stack tests", "notes container"]}],
+          ["yes", "AnTT build", 21, {"checks": ["AnTT build", "standard library check", "notes container"]}],
+          ["dev", "", 14, {"checks": []}],
+          ["yes", "AnTT build", 15, {"checks": ["AnTT build", "standard library check"]}],
+          ["dev", "", 33, {"checks": ["AnTT build", "standard library check"]}],
+          ["dev", "", 33, {"checks": ["AnTT build", "standard library check"]}],
+          ["dev", "", 15, {"checks": []}],
+          ["dev", "", 19, {"checks": []}],
+          ["dev", "", 20, {"checks": []}]]}
       ]
     },
     {
@@ -29,9 +69,23 @@
       "columns": ["NVIDIA (CUDA-compatible PTX)", "AMD (ROCm / HIP)", "Vulkan / OpenCL (SPIR-V)", "Apple Metal", "Google TPU", "AWS Trainium / Inferentia", "Python", "PyTorch"],
       "rows": [
         {"capability": "Status", "cells": [
-          ["research", "", 22], ["research", "", 22], ["research", "", 22], ["research", "via a translation layer", 22], ["research", "via StableHLO", 24], ["research", "via StableHLO", 24], ["plan", "wheels", 26], ["plan", "torch.library operators", 26]]},
+          ["dev", "", 22, {"rows": ["compute-nvidia"]}],
+          ["dev", "", 22, {"rows": ["compute-amd"]}],
+          ["dev", "", 22, {"rows": ["compute-spirv"]}],
+          ["dev", "via a translation layer", 22, {"rows": ["compute-metal"]}],
+          ["dev", "via StableHLO", 24, {"rows": ["compute-tpu-trainium"]}],
+          ["dev", "via StableHLO", 24, {"rows": ["compute-tpu-trainium"]}],
+          ["dev", "wheels", 26, {"rows": ["python-extension"]}],
+          ["dev", "torch.library operators", 26, {"rows": ["python-pytorch-ops"]}]]},
         {"capability": "Proofs reach", "cells": [
-          ["research", "the kernel (A1)", 22], ["research", "A1", 22], ["research", "A1", 22], ["research", "A1", 22], ["research", "A1", 24], ["research", "A1", 24], ["plan", "the Rattle code (A1)", 26], ["plan", "the operator (A1)", 26]]}
+          ["dev", "the kernel", 22, {"areas": ["proofs"]}],
+          ["dev", "", 22, {"areas": ["proofs"]}],
+          ["dev", "", 22, {"areas": ["proofs"]}],
+          ["dev", "", 22, {"areas": ["proofs"]}],
+          ["dev", "", 24, {"areas": ["proofs"]}],
+          ["dev", "", 24, {"areas": ["proofs"]}],
+          ["dev", "the Rattle code", 26, {"areas": ["proofs"]}],
+          ["dev", "the operator", 26, {"areas": ["proofs"]}]]}
       ]
     },
     {
@@ -40,7 +94,10 @@
       "columns": ["Proof tooling", "Front end and UI", "Backend and servers", "Cloud infrastructure"],
       "rows": [
         {"capability": "Status", "cells": [
-          ["yes", "antt-lsp, AnTT on a Mac", 45], ["dev", "UI library in review", 56], ["plan", "sockets, HTTP, async", 69], ["plan", "containers, serverless", 70]]}
+          ["checklist", "tooling", 45],
+          ["checklist", "frontend", 56],
+          ["checklist", "backend", 69],
+          ["checklist", "cloud", 70]]}
       ]
     }
   ]

@@ -327,10 +327,7 @@ fn goal_blocks_are_the_named_files_only() {
             .current_dir(&dir)
             .output()
             .expect("antt runs");
-        (
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        )
+        (common::said(&out.stdout), common::said(&out.stderr))
     };
     // the directory: no goal block anywhere; the error in full; counts on the summary lines
     let (stdout, stderr) = run(&[dir.as_os_str()]);

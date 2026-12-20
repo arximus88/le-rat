@@ -548,19 +548,21 @@ impl<'a> Scope<'a> {
         Ok(types.make(Head::Named(id), &[], &[reference]))
     }
 
-    /// `extern "C" fn(..)`, given `fn(..)`.
+    /// `extern "C" fn(..)`, given `fn(..)`, or `extern "win64" fn(..)` if `is_win64`.
     pub(super) fn extern_pointer(
         &self,
         types: &mut Inference,
         abi: Span,
         function: Ty,
+        is_win64: bool,
     ) -> Outcome<Ty>
         requires { Has types.old.table function }
         ensures keeps { Adds (items_of self.now) types.old types.new }
         ensures has { IfOk result (Has types.new.table) }
     {
-        let Some(id) = self.items().known_lang(LangItem::ExternFn) else {
-            return Err((abi, Error::MissingLangItem(LangItem::ExternFn)));
+        let lang = if is_win64 { LangItem::Win64Fn } else { LangItem::ExternFn };
+        let Some(id) = self.items().known_lang(lang) else {
+            return Err((abi, Error::MissingLangItem(lang)));
         };
         Ok(types.make(Head::Named(id), &[], &[function]))
     }

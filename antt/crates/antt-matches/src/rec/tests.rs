@@ -3328,18 +3328,8 @@ mod block {
             ],
         );
         let g = member(1, ty, vec![E], vec![clause(2, vec![v(0)], vec![])]);
-        let Err(Ended::Refused(failed)) = crate::rec::together(&mut p.m, &[f, g]) else {
-            panic!("11.9.2")
-        };
-        assert!(matches!(
-            failed.into_parts().0,
-            Why::NoRecursionVariable {
-                member: FunctionId(1),
-                barred,
-                calls: false,
-                called: false,
-            } if barred.is_empty()
-        ));
+        // g is joined to no call, so it is cut off and goes by 11.3: the block is admitted (11.9).
+        assert!(matches!(crate::rec::together(&mut p.m, &[f, g]), Ok(made) if made.len() == 2));
         assert!(matches!(crate::rec::together(&mut p.m, &[]), Ok(none) if none.is_empty()));
     }
 

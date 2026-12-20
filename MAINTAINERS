@@ -19,14 +19,28 @@ Fields:
        Orphan       No maintainer. Volunteers welcome.
        Planned      Doesn't exist yet: see ROADMAP.md and the issue.
   L: Where to discuss (issue label or tracking issue).
-  F: Files and folders (a trailing / means everything below).
+  F: Files and folders (a trailing / means everything below). A leading /
+     or **/ marks an exact owned CODEOWNERS rule for the drift check. Plain
+     paths are the human map, not new review rules. The * entry is the fallback.
 
 Lines in .github/CODEOWNERS with no owner are the open paths: a PR touching
 only those merges through the merge bot (.github/workflows/automerge.yml)
-once CI is green and the static gate finds nothing.
+once CI is green and the static gate finds nothing. For example, stack/ is
+maintained by @noler-projects but stays open except for its explicit owned subpaths.
 
 Which paths are trusted base is in .github/CODEOWNERS alone, not here:
 the trusted-base check reads that list (CONTRIBUTING.md, "The trusted base").
+The drift check reads its ownerless exceptions and existing rule order as-is;
+rooted F: entries mirror the owned selectors so missing rules are detectable.
+
+Core maintainers are the GitHub team @openrattleorg/core-maintainers, which
+only the owner changes. On the core paths that CODEOWNERS gives them, a core
+maintainer's approval is enough for another person's PR, and a core
+maintainer may merge their own core PR once CI is green, with no second
+review. Build files, toolchain pins, vendored code, .github/ and tools/ stay
+the owner's alone: the trusted-base check fails a core maintainer's PR that
+touches them, and the owner lands it.
+Core maintainers: @AlxcBTW
 
 THE WHOLE TREE (fallback)
 M:	@noler-projects
@@ -47,34 +61,38 @@ F:	site/
 
 STACK: UI, SERVER AND CLOUD LIBRARIES
 M:	@noler-projects
+M:	@openrattleorg/core-maintainers
 S:	Maintained
 L:	A-ui
 F:	stack/
+F:	/stack/crypto/
+F:	/stack/tls/
 
 CI AND GITHUB ACTIONS
 M:	@noler-projects
 S:	Maintained
 L:	A-ci
-F:	.github/
+F:	/.github/
 
 ANTT KERNELS AND CORE
 M:	@noler-projects
+M:	@openrattleorg/core-maintainers
 S:	Odd fixes
 L:	A-antt
-F:	antt/kernels/
-F:	antt/crates/antt-core/
-F:	antt/crates/antt-terms/
-F:	antt/crates/antt-formats/
-F:	antt/lib/
-F:	antt/tools/
-F:	antt/devloop.sh
+F:	/antt/kernels/
+F:	/antt/crates/antt-core/
+F:	/antt/crates/antt-terms/
+F:	/antt/crates/antt-formats/
+F:	/antt/lib/
+F:	/antt/tools/
 
 ANTT ELABORATOR AND NATIVE EXTENSIONS
 M:	@noler-projects
+M:	@openrattleorg/core-maintainers
 S:	Odd fixes
 L:	A-antt
-F:	antt/crates/antt-elab/
-F:	antt/crates/antt-native/
+F:	/antt/crates/antt-elab/
+F:	/antt/crates/antt-native/
 
 ANTT TOOLS, LIBRARY AND DOCS
 S:	Orphan
@@ -86,18 +104,20 @@ F:	antt/editors/
 
 RATTLE PROGRAM LOGIC AND LIBRARY CONTRACTS
 M:	@noler-projects
+M:	@openrattleorg/core-maintainers
 S:	Odd fixes
 L:	A-rattle
-F:	rattle/logic/
-F:	rattle/library/
+F:	/rattle/logic/
+F:	/rattle/library/
 
 RATTLE COMPILER, BOOTSTRAP AND BUILD
 M:	@noler-projects
+M:	@openrattleorg/core-maintainers
 S:	Odd fixes
 L:	A-rattle
-F:	rattle/compiler/
-F:	rattle/bootstrap/
-F:	rattle/bazel/
+F:	/rattle/compiler/
+F:	/rattle/bootstrap/
+F:	/rattle/reference/
 
 RATTLE EXAMPLES, TESTS AND DOCS
 S:	Orphan
@@ -108,10 +128,11 @@ F:	rattle/docs/
 
 X86-64 PROCESSOR AND LINUX MODELS
 M:	@noler-projects
+M:	@openrattleorg/core-maintainers
 S:	Odd fixes
 L:	O-linux
-F:	x86-model/x86/
-F:	x86-model/x86-user/
+F:	/x86-model/x86/
+F:	/x86-model/x86-user/
 F:	x86-model/x86-run/
 
 X86 DEMOS AND EXAMPLES
@@ -125,12 +146,28 @@ S:	Odd fixes
 L:	O-arm64
 F:	arm64-model/
 
+CORE BUILD FILES AND PINS (owner only)
+M:	@noler-projects
+S:	Maintained
+F:	/antt/devloop.sh
+F:	/antt/Cargo.lock
+F:	/antt/rust-toolchain.toml
+F:	/rattle/bazel/
+F:	/x86-model/lakefile.lean
+
 REPOSITORY TOOLS AND SKILLS
 M:	@noler-projects
 S:	Maintained
 L:	A-ci
-F:	tools/
+F:	/tools/
 F:	skills/
+
+CROSS-TREE TOOLCHAINS AND VENDORED SOURCES
+M:	@noler-projects
+S:	Maintained
+L:	A-ci
+F:	**/lean-toolchain
+F:	**/third_party/
 
 ARM64 (AARCH64) TARGET
 S:	Planned

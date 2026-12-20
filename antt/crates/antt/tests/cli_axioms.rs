@@ -129,7 +129,7 @@ fn a_check_lists_every_axiom_whatever_it_opens() {
 
 /// The summary line of `file`, after the file's name.
 fn summary_of(out: &Output, file: &str) -> String {
-    let printed = String::from_utf8_lossy(&out.stderr).into_owned();
+    let printed = common::said(&out.stderr);
     let own = format!("{file}: ");
     (printed.lines())
         .filter(|l| l.contains(" declaration(s) admitted"))
@@ -510,7 +510,7 @@ fn what_hangs_on_an_axiom_follows_when_it_becomes_one_or_ceases_to_be() {
 
 /// The lines of `out` that refuse an axiom, or warn of one that the project file lists.
 fn refusals(out: &Output) -> Vec<String> {
-    (String::from_utf8_lossy(&out.stderr).lines())
+    (common::said(&out.stderr).lines())
         .filter(|l| l.contains(": AxiomNotAccepted: ") || l.contains("warning: \"axioms\""))
         .map(str::to_string)
         .collect()
@@ -765,6 +765,7 @@ fn an_outside_dependencys_axioms_count_by_use() {
 
 /// A library counts in full if it lies in the project's folder as its path is written or on disk, however the project is named.
 #[test]
+#[cfg(unix)] // (links)
 fn what_is_no_outside_dependency() {
     let work = Work::new("inside");
     let project = |low: &str| format!(r#"{{"name":"app","mounts":{{"low":"{low}"}}}}"#);

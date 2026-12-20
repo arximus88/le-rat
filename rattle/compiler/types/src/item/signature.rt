@@ -29,6 +29,7 @@ pub struct Signature {
     pub(super) is_test_with_result: bool,
     pub(super) inline: Inline,
     pub(super) is_extern_c: bool,
+    pub(super) is_win64: bool,
     pub(super) export: Option<Name>,
     pub(super) is_asm: bool,
     pub(super) is_cold: bool,
@@ -50,6 +51,7 @@ impl Encode for Signature {
         self.is_test_with_result.encode(out);
         self.inline.encode(out);
         self.is_extern_c.encode(out);
+        self.is_win64.encode(out);
         self.export.encode(out);
         self.is_asm.encode(out);
         self.is_cold.encode(out);
@@ -67,6 +69,7 @@ impl Encode for Signature {
             is_test_with_result: bool::decode(input)?,
             inline: Inline::decode(input)?,
             is_extern_c: bool::decode(input)?,
+            is_win64: bool::decode(input)?,
             export: Option::decode(input)?,
             is_asm: bool::decode(input)?,
             is_cold: bool::decode(input)?,

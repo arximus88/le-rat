@@ -15,6 +15,7 @@ rattle_library(
         "//compiler/backend/codegen",
         "//compiler/backend/object",
         "//compiler/base",
+        "//compiler/cli",
         "//compiler/driver",
         "//compiler/driver/files",
         "//compiler/encoding",

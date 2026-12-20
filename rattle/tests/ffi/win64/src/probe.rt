@@ -1,0 +1,50 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// A frame of more than a page for a call that follows Microsoft's convention. `probe.c` checks that its pages
+// are touched from the top down.
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Big {
+    pub b: [u8; 40000],
+}
+
+unsafe extern "win64" {
+    safe fn take_big(s: Big) -> u64;
+}
+
+unsafe extern "C" {
+    safe fn big_pointer() -> *const Big;
+    safe fn guarded() -> u64;
+    safe fn below_rsp() -> u64;
+}
+
+unsafe extern "win64" {
+    safe fn mark_entered();
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn r_call_big() -> u64 {
+    let p = big_pointer();
+    take_big(unsafe { *p })
+}
+
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_below(a: u64, b: u64, c: u64, d: u64, e: u64) -> u64 {
+    mark_entered();
+    a + b + c + d + e
+}
+
+pub fn run(failures: &mut u32) {
+    let bad = guarded();
+    if bad != 0 {
+        println!("Rattle: guarded: {} wrong", bad);
+        *failures += 1;
+    }
+    let below = below_rsp();
+    if below != 0 {
+        println!("Rattle: below_rsp: {} wrong", below);
+        *failures += 1;
+    }
+}

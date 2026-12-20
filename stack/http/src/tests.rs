@@ -3,7 +3,7 @@
 
 use crate::chunked::{Decoder, Error, Limits, MAX_CHUNK_LINE, MAX_EXCESS};
 use crate::request::{parse, Framing, Parsed, Refused, Request, MAX_HEAD, MAX_HEADERS};
-use crate::response::{chunk, BadHeader, Response, LAST_CHUNK};
+use crate::response::{chunk, reason, BadHeader, Response, LAST_CHUNK};
 use crate::router::{percent_decode, Found, Router};
 
 fn done(input: &str) -> (Request, usize) {
@@ -39,15 +39,15 @@ fn every_prefix_of_a_head_is_incomplete_never_refused() {
 fn malformed_heads_are_refused() {
     let bad = [
         "GET /a\r\n\r\n",                    // no version
-        "GET  /a HTTP/1.1\r\n\r\n",          // two spaces
-        "GET a HTTP/1.1\r\n\r\n",            // target not a path
-        "G(T /a HTTP/1.1\r\n\r\n",           // method not a token
-        "GET /a HTTP/1.1\r\nNoColon\r\n\r\n",
-        "GET /a HTTP/1.1\r\nBad Name: x\r\n\r\n",
-        "GET /a HTTP/1.1\r\nX: a\r\n folded\r\n\r\n",
-        "GET /a HTTP/1.1\r\nX: a\u{1}b\r\n\r\n",
-        "GET /a HTTP/1.1\r\nContent-Length: -1\r\n\r\n",
-        "GET /a HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n",
+        "GET  /a HTTP/1.1\r\nHost: a\r\n\r\n",          // two spaces
+        "GET a HTTP/1.1\r\nHost: a\r\n\r\n",            // target not a path
+        "G(T /a HTTP/1.1\r\nHost: a\r\n\r\n",           // method not a token
+        "GET /a HTTP/1.1\r\nHost: a\r\nNoColon\r\n\r\n",
+        "GET /a HTTP/1.1\r\nHost: a\r\nBad Name: x\r\n\r\n",
+        "GET /a HTTP/1.1\r\nHost: a\r\nX: a\r\n folded\r\n\r\n",
+        "GET /a HTTP/1.1\r\nHost: a\r\nX: a\u{1}b\r\n\r\n",
+        "GET /a HTTP/1.1\r\nHost: a\r\nContent-Length: -1\r\n\r\n",
+        "GET /a HTTP/1.1\r\nHost: a\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n",
         "GET /a FTP/1.1\r\n\r\n",
     ];
     for input in bad {
@@ -55,8 +55,24 @@ fn malformed_heads_are_refused() {
     }
     assert_eq!(parse(b"GET /a HTTP/2.0\r\n\r\n"), Err(Refused::Version));
     // The same length twice is not ambiguous.
-    let twice = "POST /a HTTP/1.1\r\nContent-Length: 2\r\ncontent-length: 2\r\n\r\n";
+    let twice = "POST /a HTTP/1.1\r\nHost: a\r\nContent-Length: 2\r\ncontent-length: 2\r\n\r\n";
     assert_eq!(done(twice).0.framing(), Ok(Framing::Length(2)));
+}
+
+#[test]
+fn host_is_read_back_under_any_case_of_its_name_and_other_refusals_keep_their_answers() {
+    // Which values are valid, and which heads lack a Host or have two, is in `heads.txt`.
+    let input = "GET /a HTTP/1.1\r\nHost: \t[::1]:80 \r\n\r\n";
+    assert_eq!(done(input).0.header("host"), Some("[::1]:80"));
+    for name in ["host", "HOST", "hOsT"] {
+        let input = format!("GET /a HTTP/1.0\r\n{name}: \ta:80 \r\n\r\n");
+        assert_eq!(done(&input).0.header("host"), Some("a:80"), "{input:?}");
+    }
+    // HTTP/1.0 may leave it out.
+    assert_eq!(done("GET /a HTTP/1.0\r\n\r\n").0.header("host"), None);
+    // A head refused for another reason keeps that answer, Host or not.
+    assert_eq!(parse(b"GET /a HTTP/2.0\r\n\r\n"), Err(Refused::Version));
+    assert_eq!(parse(b"POST /a HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n"), Err(Refused::Unsupported));
 }
 
 #[test]
@@ -65,7 +81,7 @@ fn heads_past_the_limits_are_refused_not_cut() {
     assert_eq!(parse(long.as_bytes()), Err(Refused::TooLarge));
     let unfinished = "y".repeat(MAX_HEAD);
     assert_eq!(parse(unfinished.as_bytes()), Err(Refused::TooLarge));
-    let at_limit = |n: usize| format!("GET /a HTTP/1.1\r\n{}\r\n", "X: y\r\n".repeat(n));
+    let at_limit = |n: usize| format!("GET /a HTTP/1.1\r\nHost: a\r\n{}\r\n", "X: y\r\n".repeat(n - 1));
     assert!(matches!(parse(at_limit(MAX_HEADERS).as_bytes()), Ok(Parsed::Done(..))));
     assert_eq!(parse(at_limit(MAX_HEADERS + 1).as_bytes()), Err(Refused::TooLarge));
 }
@@ -110,6 +126,17 @@ fn a_path_with_other_methods_lists_them() {
 }
 
 #[test]
+fn a_fallback_gets_what_no_route_takes_and_never_what_a_route_takes() {
+    let router = Router::new().route("GET", "/a/:x", 1).fallback(9).route("PUT", "/b", 2);
+    assert_eq!(router.find("GET", "/a/q"), Found::Route(&1, vec![("x".into(), "q".into())]));
+    assert_eq!(router.find("PUT", "/b"), Found::Route(&2, vec![]));
+    // Unknown path, and a known path with another method: both are the fallback's.
+    assert_eq!(router.find("GET", "/nope"), Found::Route(&9, vec![]));
+    assert_eq!(router.find("POST", "/a/q"), Found::Route(&9, vec![]));
+    assert_eq!(router.find("OPTIONS", "/"), Found::Route(&9, vec![]));
+}
+
+#[test]
 fn percent_decoding_refuses_broken_escapes() {
     assert_eq!(percent_decode("a%2Fb%c3%A9").as_deref(), Some("a/bé"));
     for bad in ["%", "%4", "%g1", "%ff", "a%+1"] {
@@ -120,14 +147,28 @@ fn percent_decoding_refuses_broken_escapes() {
 #[test]
 fn connection_close_is_read_in_any_case_field_and_list_item_and_http_1_0_closes() {
     let closes = |head: &str| done(head).0.wants_close();
-    assert!(closes("GET / HTTP/1.1\r\nConnection: close\r\n\r\n"));
-    assert!(closes("GET / HTTP/1.1\r\nCONNECTION: Keep-Alive,\t CLOSE \r\n\r\n"));
-    assert!(closes("GET / HTTP/1.1\r\nConnection: upgrade\r\nconnection: close\r\n\r\n"));
+    assert!(closes("GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n"));
+    assert!(closes("GET / HTTP/1.1\r\nHost: a\r\nCONNECTION: Keep-Alive,\t CLOSE \r\n\r\n"));
+    assert!(closes("GET / HTTP/1.1\r\nHost: a\r\nConnection: upgrade\r\nconnection: close\r\n\r\n"));
     assert!(closes("GET / HTTP/1.0\r\n\r\n"));
     assert!(closes("GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n"));
-    assert!(!closes("GET / HTTP/1.1\r\n\r\n"));
-    assert!(!closes("GET / HTTP/1.1\r\nConnection: keep-alive\r\nX-Connection: close\r\nClose: 1\r\n\r\n"));
-    assert!(!closes("GET / HTTP/1.1\r\nConnection: closed, x-close\r\n\r\n"));
+    assert!(!closes("GET / HTTP/1.1\r\nHost: a\r\n\r\n"));
+    assert!(!closes("GET / HTTP/1.1\r\nHost: a\r\nConnection: keep-alive\r\nX-Connection: close\r\nClose: 1\r\n\r\n"));
+    assert!(!closes("GET / HTTP/1.1\r\nHost: a\r\nConnection: closed, x-close\r\n\r\n"));
+}
+
+#[test]
+fn expect_100_continue_is_read_in_any_case_and_list_item_and_only_in_http_1_1() {
+    let expects = |head: &str| done(head).0.expects_continue();
+    assert!(expects("POST / HTTP/1.1\r\nHost: a\r\nExpect: 100-continue\r\nContent-Length: 1\r\n\r\n"));
+    assert!(expects("POST / HTTP/1.1\r\nHost: a\r\nEXPECT: 100-Continue\r\nContent-Length: 1\r\n\r\n"));
+    assert!(expects("POST / HTTP/1.1\r\nHost: a\r\nExpect: x-other,\t 100-CONTINUE \r\nContent-Length: 1\r\n\r\n"));
+    assert!(expects("POST / HTTP/1.1\r\nHost: a\r\nExpect: x-other\r\nexpect: 100-continue\r\nContent-Length: 1\r\n\r\n"));
+    // HTTP/1.0 has no interim answers: the field is ignored (RFC 9110 section 10.1.1).
+    assert!(!expects("POST / HTTP/1.0\r\nExpect: 100-continue\r\nContent-Length: 1\r\n\r\n"));
+    assert!(!expects("POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 1\r\n\r\n"));
+    assert!(!expects("POST / HTTP/1.1\r\nHost: a\r\nExpect: 100-continued, x-100-continue\r\nContent-Length: 1\r\n\r\n"));
+    assert!(!expects("POST / HTTP/1.1\r\nHost: a\r\nX-Expect: 100-continue\r\nContent-Length: 1\r\n\r\n"));
 }
 
 #[test]
@@ -200,7 +241,7 @@ fn a_body_is_chunked_only_as_one_chunked_in_http_1_1_with_no_length() {
         Ok(Parsed::Incomplete) => panic!("{head:?} is incomplete"),
         Err(refused) => Err(refused),
     };
-    let post = |fields: &str| format!("POST /a HTTP/1.1\r\n{fields}\r\n");
+    let post = |fields: &str| format!("POST /a HTTP/1.1\r\nHost: a\r\n{fields}\r\n");
     for value in ["chunked", "Chunked", "CHUNKED", " \tchunked \t"] {
         assert_eq!(framing(&post(&format!("Transfer-Encoding: {value}\r\n"))), Ok(Framing::Chunked), "{value:?}");
     }
@@ -413,4 +454,70 @@ fn streamed_responses_are_chunked_or_until_close_and_never_have_a_length() {
     // What the writer produces, the decoder reads back.
     assert_eq!(decode(&out, limits()).map(|r| r.0), Ok(b"abc".to_vec()));
     assert!(Response::text(200, "x").next_piece().is_none());
+}
+
+#[test]
+fn a_streamed_response_of_known_length_has_that_length_and_no_chunks() {
+    let pieces = || vec![Ok(b"ab".to_vec()), Ok(b"c".to_vec())].into_iter();
+    let head = |response: &Response| String::from_utf8(response.to_bytes()).unwrap();
+    let sized = Response::streaming_sized(206, 3, pieces());
+    assert!(sized.is_streamed() && !sized.is_chunked() && sized.promised_length() == Some(3));
+    let want = "HTTP/1.1 206 Partial Content\r\nContent-Length: 3\r\n\r\n";
+    assert_eq!(head(&sized), want);
+    // HEAD says the same length; HTTP/1.0 (`until_close`) keeps it and still has no chunks.
+    assert_eq!(sized.to_head_bytes(), sized.to_bytes());
+    let old = Response::streaming_sized(206, 3, pieces()).until_close();
+    assert_eq!((head(&old), old.is_chunked()), (want.to_string(), false));
+    // An empty file is a length of 0.
+    assert!(head(&Response::streaming_sized(200, 0, std::iter::empty())).contains("Content-Length: 0\r\n"));
+    // The caller still cannot set the length itself, and a plain stream has none.
+    assert!(Response::streaming_sized(200, 3, pieces()).header("Content-Length", "9").is_err());
+    assert_eq!(Response::streaming(200, pieces()).promised_length(), None);
+    // The new codes have their phrases.
+    for (status, phrase) in [(206, "Partial Content"), (412, "Precondition Failed"), (416, "Range Not Satisfiable")] {
+        assert_eq!(reason(status), phrase);
+    }
+}
+
+#[test]
+fn new_headers_change_the_headers_and_nothing_else() {
+    let pieces = || vec![Ok(b"ab".to_vec()), Ok(b"c".to_vec())].into_iter();
+    let new = || vec![("B".to_string(), "2".to_string())];
+    let text = Response::text(201, "body").header("A", "1").unwrap().with_headers(new()).unwrap();
+    assert_eq!(text, Response::text(201, "body").with_headers(Vec::new()).unwrap().header("B", "2").unwrap());
+    // Each framing a stream can have stays, for GET and for HEAD: the
+    // answer is the one built with the new headers in the first place.
+    let framings: [fn(Response) -> Response; 2] = [|r| r, Response::until_close];
+    for framing in framings {
+        for sized in [false, true] {
+            let build = || framing(if sized { Response::streaming_sized(200, 3, pieces()) } else { Response::streaming(200, pieces()) });
+            let after = build().header("A", "1").unwrap().with_headers(new()).unwrap();
+            let want = build().header("B", "2").unwrap();
+            assert_eq!((after.to_bytes(), after.to_head_bytes()), (want.to_bytes(), want.to_head_bytes()));
+            assert_eq!((after.is_chunked(), after.promised_length()), (want.is_chunked(), want.promised_length()));
+            let got: Vec<Vec<u8>> = std::iter::from_fn(|| after.next_piece()).map(Result::unwrap).collect();
+            assert_eq!(got, [b"ab".to_vec(), b"c".to_vec()]);
+        }
+    }
+    let switching = Response::new(101).header("Upgrade", "x").unwrap().switching(|_, _| {});
+    assert!(switching.with_headers(new()).unwrap().take_over().is_some());
+    // What `header` refuses, this refuses too.
+    for name in ["Content-Length", "a b"] {
+        let bad = vec![(name.to_string(), "1".to_string())];
+        assert_eq!(Response::new(200).with_headers(bad), Err(BadHeader(name.to_string())));
+    }
+    assert!(Response::new(200).with_headers(vec![("A".to_string(), "1\r\nB: 2".to_string())]).is_err());
+}
+
+#[test]
+fn a_response_built_again_can_carry_the_takeover_of_another_101() {
+    let switching = Response::new(101).switching(|_, _| {});
+    let again = Response::new(101).with_takeover_of(&switching);
+    assert!(again.is_switching());
+    // One takeover, shared: whichever is asked first has it.
+    assert!(again.take_over().is_some());
+    assert!(switching.take_over().is_none());
+    // Only a 101 carries one, and a source without one gives none.
+    assert!(!Response::new(200).with_takeover_of(&Response::new(101).switching(|_, _| {})).is_switching());
+    assert!(!Response::new(101).with_takeover_of(&Response::new(101)).is_switching());
 }

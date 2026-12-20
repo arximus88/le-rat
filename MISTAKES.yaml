@@ -36,8 +36,11 @@ enforcement:
   three-dot-diff-hides-merge-result:
   - test:.github/scripts/test_automerge_gate.py::test_a_revert_hidden_by_two_merge_bases_is_seen
   - test:.github/scripts/test_trusted_base.py::test_a_revert_hidden_by_two_merge_bases_is_seen
+  ci-job-outgrows-its-timeout:
+  - test:.github/scripts/test_stack_controls.py::test_the_matrix_has_a_part_for_every_300_controls
   main-red-read-cancelled-runs-as-green:
   - test:.github/scripts/test_automerge_gate.py::test_only_cancelled_or_no_runs_is_red
+  - test:.github/scripts/test_automerge_gate.py::test_a_page_of_cancelled_runs_is_read_past
   - test:.github/scripts/test_automerge_gate.py::test_dispatch_fork_or_other_branch_runs_are_ignored
   bot-merged-code-ci-ok-never-tested:
   - test:.github/scripts/test_automerge_gate.py::test_antt_code_waits_for_the_landing_gate
@@ -55,6 +58,41 @@ enforcement:
   changed-skill-model-name:
   - gate:.github/scripts/skill_models.py
   - test:.github/scripts/test_skill_models.py::test_renamed_model_is_caught
+  socket-timeout-per-wait:
+  - test:stack/postgres/src/tests.rs::a_server_that_reads_slowly_cannot_hold_a_write_past_the_deadline
+  platform-numbers-in-syscalls:
+  - test:antt/kernels/proved/store/src/raw/tests.rs::what_a_reset_gives_back_reads_as_zero
+  case-blind-test-trees:
+  - test:antt/crates/antt-elab/src/tests/the_walk/behind_a_row.rs::a_path_goes_down_behind_each_of_several_rows
+  branch-switched-under-a-running-land:
+  - gate:tools/maintainer/land-pr.sh
+  key-in-repo:
+  - workflow:.github/workflows/trusted-base.yml
+  - gate:tools/hooks/pre-commit
+  - test:.github/scripts/test_no_secrets.py::test_a_key_added_then_deleted_is_still_refused
+  site-grid-turned-into-cards:
+  - test:.github/scripts/test_support_matrix.py::test_the_site_table_stays_a_grid_on_a_phone
+  site-grid-cells-without-progress:
+  - test:.github/scripts/test_support_matrix.py::test_every_cell_shows_n_of_m_and_m_grows_with_the_checklist
+  - test:.github/scripts/test_support_matrix.py::test_the_published_grid_has_a_count_in_every_cell_and_no_proof_level_codes
+  - test:.github/scripts/test_support_matrix.py::test_the_site_table_stays_a_grid_on_a_phone
+  ci-queue-grew-unbounded:
+  - workflow:.github/workflows/ci-sweep.yml
+  - gate:.github/scripts/ci_queue.py
+  - gate:tools/hooks/pre-push
+  - test:.github/scripts/test_pr_closed.py::test_each_group_is_stopped
+  - test:.github/scripts/test_pr_closed.py::test_the_sweep_starts_when_a_pull_request_closes
+  - test:.github/scripts/test_ci_queue.py::test_a_closed_pull_requests_runs_are_cancelled
+  - test:.github/scripts/test_ci_queue.py::test_a_cancelled_run_that_still_waits_is_force_cancelled
+  - test:.github/scripts/test_ci_queue.py::test_main_pushes_share_one_group_and_are_never_cancelled
+  - test:.github/scripts/test_ci_queue.py::test_a_started_run_on_main_is_never_cancelled
+  - test:.github/scripts/test_ci_queue.py::test_only_main_starts_runs_on_a_push
+  - test:.github/scripts/test_ci_queue.py::test_a_branch_without_an_open_pull_request_runs_nothing
+  - test:.github/scripts/test_ci_queue.py::test_a_push_of_only_pages_and_docs_starts_no_heavy_job
+  - test:.github/scripts/test_ci_queue.py::test_the_required_checks_always_report
+  run-status-queued-read-as-not-started:
+  - test:.github/scripts/test_ci_queue.py::test_queued_does_not_mean_not_started
+  - test:.github/scripts/test_ci_queue.py::test_past_the_job_read_limit_a_run_counts_as_started
 lessons:
   env-signal-across-forkserver:
     cause: Self-tests set os.environ in the parent to steer stand-in programs run by pool workers; from Python 3.14 Linux defaults to forkserver, whose workers keep the server's start-time environment, so CI on ubuntu-latest (26.04) failed
@@ -96,10 +134,14 @@ lessons:
     cause: PR #197 edited antt/crates/antt/tests/cli_flags.rs but cargo fmt --check ran only on antt-cli; it landed without waiting for CI, and devloop's fmt step kept main red until it was noticed
     prevention: Check the whole workspace (cargo fmt --all --check) before pushing any antt/ Rust change
     guards: [tools/hooks/pre-push runs cargo fmt --all --check when the push touches antt/*.rs, devloop.sh --landing in antt.yml]
+  ci-job-outgrows-its-timeout:
+    cause: the stack job ran 580 negative controls on one runner and every control rebuilt all 27 crates, so it passed 15 minutes and was cancelled on three unrelated PRs (fixed by @AlxcBTW in #748)
+    prevention: Rebuild only the crate a control changes, split the controls over a matrix, and keep at most 300 controls per part, a limit a test checks on every PR
+    guards: [.github/scripts/test_stack_controls.py part-count test in the repo checks job]
   workflow-group-not-stopped:
     cause: stack-cloud.yml (#206) was added with no entry in pr-closed.yml, and x86-run.yml (fd21adf04) with no concurrency group at all, so test_pr_closed.py failed the repo checks on main
-    prevention: Give every workflow that runs on pull requests a concurrency group and list it in pr-closed.yml in the same change
-    guards: [tools/hooks/pre-push runs test_pr_closed.py when the push touches .github/workflows/, repo checks job in antt.yml]
+    prevention: Give every workflow that runs on pull requests a concurrency group that keeps one run per pull request; no list is kept in pr-closed.yml any more, since ci-sweep.yml cancels a closed pull request's runs of every workflow
+    guards: [tools/hooks/pre-push runs test_pr_closed.py and test_ci_queue.py when the push touches .github/workflows/, repo checks job in antt.yml]
   abbreviated-ids-in-blobless-clone:
     cause: automerge_gate.py read blobs by the abbreviated ids git diff --raw prints; the bot's checkout is a blobless clone, which cannot fetch an abbreviated id on demand, so its first live run held every PR as unreadable
     prevention: Ask git for full object ids (--no-abbrev) whenever a script reads objects it may have to fetch, and test it against a blobless clone
@@ -114,7 +156,7 @@ lessons:
     guards: [.github/scripts/test_automerge_gate.py and test_trusted_base.py criss-cross tests in the repo checks job]
   main-red-read-cancelled-runs-as-green:
     cause: All main runs of antt.yml shared one concurrency group, so a newer pending run replaced an older one and most ended cancelled; main_red read five runs, skipped the cancelled ones and called main green when none was left, and it counted dispatch runs on other branches
-    prevention: Give each push to main its own group, read only push runs of main in this repo, and treat no finished run as red so the bot pauses instead of guessing
+    prevention: Read only push runs of main in this repo, read past the cancelled ones page by page, and treat no finished run as red so the bot pauses instead of guessing; pushes to main share one group again (see ci-queue-grew-unbounded), where a run that started is never cancelled
     guards: [.github/scripts/test_automerge_gate.py MainRed tests in the repo checks job]
   bot-merged-code-ci-ok-never-tested:
     cause: antt/crates/ is ownerless, so the bot could merge Rust there once ci-ok passed, yet ci-ok only builds antt on macOS; its tests run in the landing gate, which stays advisory and is usually cancelled
@@ -140,3 +182,39 @@ lessons:
     cause: Paging every fork's compare answer spends hundreds of API calls a run; three site deploys within an hour used up the workflow token's hourly limit, gh api failed, the deploy failed and the site kept the old count of 3 contributors
     prevention: Wait out a rate limit or a 5xx and try again, and print GitHub's error, before failing a deploy
     guards: [.github/scripts/test_fork_table.py in the repo checks job]
+  socket-timeout-per-wait:
+    cause: stack/postgres set SO_SNDTIMEO before each write and gave write the whole buffer; on macOS the timeout counts each wait for buffer room, so a 32 MiB write to a slow reader made progress every 50 ms and never timed out
+    prevention: Give each socket write a bounded slice (64 KiB) and check the deadline between slices; never rely on a socket timeout to bound one large call
+    guards: [stack/postgres/src/tests.rs a_server_that_reads_slowly_cannot_hold_a_write_past_the_deadline on macOS]
+  platform-numbers-in-syscalls:
+    cause: The proved kernel's heap passed Linux's mmap flag and madvise advice numbers on every Unix, so macOS refused it; and macOS's MADV_DONTNEED keeps the bytes that Linux's zeroes, which the memo cells rely on
+    prevention: Give each system its own named constants for mmap and madvise, and check what a call promises (pages read as zero) with a test on that system, not only that it returns 0
+    guards: [antt/kernels/proved/store/src/raw/tests.rs what_a_reset_gives_back_reads_as_zero on macOS]
+  case-blind-test-trees:
+    cause: Test trees wrote src/R.antt beside src/r.antt and src/D/K/lib.antt beside the folder text Lib.antt, and a file name that is not UTF-8; macOS's APFS ignores case and refuses such names, so three antt-elab tests failed there only (#447)
+    prevention: Give the files of one test tree names that differ by more than case, and where a test is about a name the system cannot hold, assert the system's refusal there instead
+    guards: [antt/crates/antt-elab/src/tests/the_walk/behind_a_row.rs a_path_goes_down_behind_each_of_several_rows on macOS]
+  branch-switched-under-a-running-land:
+    cause: A fork PR's land ran its antt tests for minutes in the background on branch land-595, and a new topic branch was made in the same checkout meanwhile; it started from land-595, so landing it (#599) merged #595 before its tests had passed, and the moved tree made those tests read the old files
+    prevention: Run one landing at a time in the one checkout, and start no branch while a background land is running; wait for its notice first
+    guards: [tools/maintainer/land-pr.sh refuses while another land-N branch is in the checkout]
+  key-in-repo:
+    cause: The owner asked for a guarantee that no key (Cloudflare, Oracle, GitHub, others) can reach the public repo, even by accident; a key in any commit of a PR is public for good
+    prevention: Keys live only in the owner's environment; every commit of every PR is scanned for key shapes and key files, and GitHub push protection is on
+    guards: [.github/scripts/no_secrets.py in trusted-base.yml (a required check), tools/hooks/pre-commit]
+  site-grid-turned-into-cards:
+    cause: To keep words whole on phones, the support tables on openrattle.org were turned into stacked cards below 900px (4f1e8b281); the owner wants the row-and-column grid, like a spreadsheet, at every width, with small text on phones being fine
+    prevention: Keep table.support a grid at every width; on narrow screens shrink the text and padding, never change the table's display or hide its header
+    guards: [.github/scripts/test_support_matrix.py test_the_site_table_stays_a_grid_on_a_phone]
+  site-grid-cells-without-progress:
+    cause: After #806 the phone grid still split headers letter by letter (the generic 14px uppercase th rule overrode the small table font), and cells showed bare words and proof-level codes such as A2 instead of how far each one is
+    prevention: Every cell is generated with an "N of M features" or "N of M checks" count from FUNCTIONALITY-CHECKLIST.yaml, so M grows as rows are added; proof-level codes stay in the roadmap; on a phone the whole table, headers included, scales with the screen width like a zoomed-out desktop grid
+    guards: [.github/scripts/test_support_matrix.py count, code and phone tests in the repo checks job, support_matrix.py --check]
+  ci-queue-grew-unbounded:
+    cause: Every push to main had its own concurrency group and ran every heavy job whatever it changed, code scanning started six jobs for each pull request and push, and pr-closed.yml needed six runners of its own to stop a closed pull request's runs, each of which then still waited for a runner for its always() job; 434 runs stood in the queue and no run of main finished (#793)
+    prevention: Stop a closed pull request's runs with no runner (pr-closed.yml only joins the gate's group, ci-sweep.yml cancels the rest through the API and force-cancels a run that still waits), let pushes to main share one group that never cancels a started run, judge a run of main by what main changed since the commit whose ci-ok last passed, and start nothing on a push to any other branch
+    guards: [.github/scripts/test_ci_queue.py and test_pr_closed.py in the repo checks job, .github/workflows/ci-sweep.yml every ten minutes and at each close, tools/hooks/pre-push]
+  run-status-queued-read-as-not-started:
+    cause: A workflow run reads queued again each time its next job waits for a runner, so a rule that cancels queued runs of main would have cancelled runs that were half done, and the merge bot needs finished runs of main
+    prevention: Decide whether a run started from its jobs, never from the run's status, and when the jobs cannot be read count the run as started
+    guards: [.github/scripts/test_ci_queue.py started tests in the repo checks job]

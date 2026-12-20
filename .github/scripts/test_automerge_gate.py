@@ -518,6 +518,21 @@ class MainRed(unittest.TestCase):
         for other in (run(1, event="workflow_dispatch"), run(1, repo="x/r"), run(1, branch="pr")):
             self.assertTrue(self.red([other, run(2)]), other)
 
+    def test_a_page_of_cancelled_runs_is_read_past(self):
+        # Pushes to main share one group: a busy day leaves a whole page of
+        # runs that were replaced while they waited, then the one that ran.
+        pages = {1: [run(9, "cancelled")] * 100, 2: [run(9, "cancelled"), run(1)], 3: [run(2)]}
+        asked = []
+
+        def page_of(n):
+            asked.append(n)
+            return pages.get(n, [])
+        runs = G.main_runs(page_of, "o/r")
+        self.assertEqual(asked, [1, 2])
+        self.assertFalse(self.red(runs))
+        self.assertTrue(self.red(G.main_runs(lambda n: [run(9, "cancelled")] * 100, "o/r")))
+        self.assertEqual(G.main_runs(lambda n: [], "o/r"), [])
+
 
 def criss_cross(dir):
     """main and pr share two merge bases; pr's merge commit quietly reverts antt-core.

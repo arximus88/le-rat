@@ -6,21 +6,25 @@
 //! The stack arguments that it was given are at `r10`, and it saves the registers in the red zone below
 //! them. From `rsp` up, its frame has the callee's stack arguments, the result, and a red zone's room.
 
+ghost { from Rattle.assembler.specs.Labels use Settles };
+
 use crate::classes::Value;
-use crate::plan::{FLOAT_REGISTERS, Piece, Plan, Slot, WORD_REGISTERS, aligned};
-use assembler::AluOp::{Add, And, Cmp};
+use crate::plan::{FLOAT_REGISTERS, Piece, Plan, Slot, Spill, WORD_REGISTERS, aligned};
+use assembler::AluOp::{Add, And, Cmp, Or, Sub};
 use assembler::Instruction::{
-    Alu, CallIndirect, Cmov, FromXmm, Lea, Mov, MovAbs, Relative, Ret, SignExtend, Store, ToXmm,
-    ZeroExtend,
+    Alu, CallIndirect, Cmov, FromXmm, Lea, Load, Mov, MovAbs, Relative, Ret, ShiftImm, SignExtend, Store,
+    ToXmm, ZeroExtend,
 };
 use assembler::Register::{R8, R9, R10, R11, R15, Rax, Rbp, Rcx, Rdi, Rdx, Rsi, Rsp};
 use assembler::RelativeOp::{Call, Jump, JumpIf, LoadAddress};
+use assembler::ShiftOp::Shl;
 use assembler::Source::{Imm, Mem, Reg};
 use assembler::Width::{Bits8, Bits16, Bits32, Bits64};
 use assembler::{
-    Address, Assembler, Condition, Instruction, Precision, Register, RelativeOp, Source, Xmm,
+    Address, Assembler, Condition, Instruction, Precision, Register, RelativeOp, Source, Width, Xmm,
 };
 use base::ItemId;
+use foreign::Abi;
 use limits::MAX_TYPE_BYTES;
 use object::{Code, Runtime, Symbol};
 
@@ -40,6 +44,28 @@ const MAX_RETURNED: u64 = 56;
 const WIDE_RESULT: [Register; 7] = [Rax, Rdx, Rcx, Rsi, Rdi, R8, R9];
 
 const JUMP_BYTES: u32 = 5;
+
+/// What an `extern "win64"` adapter takes from `rsp` before it saves any argument: room for the word of
+/// `rbp` and the saved arguments, which reach `RED_ZONE_BYTES` below the frame's `rbp`.
+const EARLY_FRAME: i32 = RED_ZONE_BYTES + 16;
+
+/// The size of a page on Windows.
+const PAGE_BYTES: u64 = 4096;
+
+/// The first `xmm` register that Microsoft's convention has a callee keep.
+const FIRST_KEPT_VECTOR: u8 = 6;
+
+/// `vmovups xmm, memory` and `vmovups memory, xmm`.
+const LOAD_VECTOR: u8 = 0x10;
+const STORE_VECTOR: u8 = 0x11;
+
+/// Where the shim's frame holds `rdi` and `rsi`, after the ten registers of 16 bytes.
+const SAVED_VECTORS: i32 = 160;
+
+/// What the shim of an `extern "win64"` export subtracts from `rsp`, to keep what Microsoft's
+/// convention leaves with its caller: from `rsp` up, `xmm6` to `xmm15`, `rdi` and `rsi`. It leaves
+/// `rsp` as a call needs it, once the return address is counted.
+const SHIM_FRAME: i32 = 184;
 
 /// An address for an empty slice of any type.
 const DANGLING: i32 = 4096;
@@ -61,23 +87,88 @@ pub fn call(plan: &Plan, callee: Option<ItemId>) -> Option<Code> {
         adapter.refer(Call, Symbol::Function(id));
     } else {
         adapter.read(R11, Slot::Word(0));
-        adapter.emit(bound_floats());
+        if let Abi::C = plan.abi {
+            adapter.emit(bound_floats());
+        }
         adapter.emit(CallIndirect(R11));
     }
     adapter.finish()
 }
 
-/// C calls this, and it calls a Rattle function.
+/// C calls this, and it calls a Rattle function. For an `extern "win64"` export, `shim` calls this.
 pub fn entry(plan: &Plan, function: ItemId) -> Option<Code> {
     let mut adapter = Adapter::new(plan, Direction::FromC);
     adapter.save_arguments();
-    adapter.emit(Relative(LoadAddress(R11), JUMP_BYTES));
-    adapter.refer(Jump, crate::enter().symbol());
+    if let Abi::Win64 = plan.abi {
+        // `enter` returns to the caller of the code that it calls, and `rsp` has moved since this
+        // was called, so it is called and returns here, where `rsp` is put back.
+        adapter.steps.push(Step::LoadContinuation);
+        adapter.refer(Call, crate::enter().symbol());
+        adapter.emit(Alu(Add, Rsp, Imm(EARLY_FRAME)));
+        adapter.emit(Ret);
+        adapter.steps.push(Step::Continue);
+        adapter.emit(Alu(Add, R10, Imm(EARLY_FRAME + 8)));
+    } else {
+        adapter.emit(Relative(LoadAddress(R11), JUMP_BYTES));
+        adapter.refer(Jump, crate::enter().symbol());
+    }
 
     adapter.open_frame()?;
     adapter.pass_arguments();
     adapter.refer(Call, Symbol::Function(function));
     adapter.finish()
+}
+
+/// What a function that Microsoft's convention lets call it has to leave as it found it, and our
+/// code doesn't: `rdi`, `rsi` and the low 128 bits of `xmm6` to `xmm15`. Our own code and the foreign
+/// code that it calls may change any of them, and the assembler can name no `xmm8` to `xmm14`, so
+/// `vector_move` writes the moves of `xmm6` to `xmm15` as bytes.
+///
+/// What this calls gets the stack as a call leaves it and the registers that carry arguments untouched.
+/// This uses `rax`, which Microsoft's convention lets a callee change.
+pub fn shim(body: ItemId) -> Option<Code> {
+    let (rdi, rsi) = (at(Rsp, SAVED_VECTORS), at(Rsp, SAVED_VECTORS + 8));
+    let mut asm = Assembler::new();
+    asm.emit(Alu(Sub, Rsp, Imm(SHIM_FRAME)));
+    asm.emit(Store(Bits64, rdi, Rdi));
+    asm.emit(Store(Bits64, rsi, Rsi));
+    for index in FIRST_KEPT_VECTOR..16 {
+        asm.append(&vector_move(STORE_VECTOR, index, kept_vector(index))?);
+    }
+
+    asm.refer(Call, Symbol::Function(body));
+
+    // The result is in `rax` or `xmm0`, which a move of `xmm6` or more doesn't touch.
+    asm.emit(Mov(Rdi, Mem(rdi)));
+    asm.emit(Mov(Rsi, Mem(rsi)));
+    for index in FIRST_KEPT_VECTOR..16 {
+        asm.append(&vector_move(LOAD_VECTOR, index, kept_vector(index))?);
+    }
+    asm.emit(Alu(Add, Rsp, Imm(SHIM_FRAME)));
+    asm.emit(Ret);
+    asm.finish().ok()
+}
+
+/// Where the shim's frame holds `xmm6` and the rest.
+fn kept_vector(index: u8) -> i32 {
+    16 * (index as i32 - FIRST_KEPT_VECTOR as i32)
+}
+
+/// `vmovups xmm, [rsp + offset]` or its store, with a 32-bit offset, as bytes. This is the only
+/// code that the adapters write other than through the assembler: the assembler's `LoadWide` and
+/// `StoreWide` take `ymm15` alone. A load into an `xmm` register clears the register's upper bits,
+/// which Microsoft's convention leaves with the callee.
+fn vector_move(opcode: u8, index: u8, offset: i32) -> Option<Code> {
+    // Two-byte VEX prefix: `R` is inverted and set for `xmm0` to `xmm7`, the other bits mean no
+    // second source, 128 bits and no mandatory prefix.
+    let prefix = if index < 8 { 0xF8 } else { 0x78 };
+    let mut bytes = Vec::new();
+    // The operand byte says: a 32-bit offset, this register, and a byte of index and base follows.
+    bytes.extend_from_slice(&[0xC5, prefix, opcode, 0x80 | ((index & 7) << 3) | 0x04]);
+    // No index, and `rsp` for the base.
+    bytes.push(0x24);
+    bytes.extend_from_slice(&offset.to_le_bytes());
+    Code::checked(&bytes, Vec::new())
 }
 
 #[derive(Clone, Copy)]
@@ -96,10 +187,14 @@ impl Direction {
     }
 
     /// The same, for the address of a large result.
-    fn result_addresses(self) -> (Register, Register) {
+    fn result_addresses(self, abi: Abi) -> (Register, Register) {
+        let theirs = match abi {
+            Abi::C => Rdi,
+            Abi::Win64 => Rcx,
+        };
         match self {
-            Direction::ToC => (R11, Rdi),
-            Direction::FromC => (Rdi, R11),
+            Direction::ToC => (R11, theirs),
+            Direction::FromC => (theirs, R11),
         }
     }
 }
@@ -109,15 +204,47 @@ struct Adapter<'a> {
     steps: Vec<Step>,
     plan: &'a Plan,
     direction: Direction,
+    abi: Abi,
+    /// How far the stack arguments that the caller gave are from `r10`, past `r10` itself.
+    shift: u64,
 }
 
 impl<'a> Adapter<'a> {
     fn new(plan: &'a Plan, direction: Direction) -> Self {
+        // The shim of an `extern "win64"` export has made room below its caller's frame.
+        let shift = match (direction, plan.abi) {
+            (Direction::FromC, Abi::Win64) => SHIM_FRAME as u64 + 8,
+            _ => 0,
+        };
         Adapter {
             steps: Vec::new(),
             plan,
             direction,
+            abi: plan.abi,
+            shift,
         }
+    }
+
+    /// The register that the first word of the call comes in, on the side that makes the call.
+    fn first_register(&self) -> Register {
+        match (self.direction, self.abi) {
+            (Direction::FromC, Abi::Win64) => Rcx,
+            _ => Rdi,
+        }
+    }
+
+    /// The register that carries a slot, on the other side's convention if `theirs`.
+    fn carrier(&self, slot: Slot, theirs: bool) -> Register {
+        match (slot, self.abi) {
+            (Slot::Word(index), Abi::Win64) if theirs => win64_register(index),
+            _ => argument_register(slot),
+        }
+    }
+
+    /// Where the frame holds the copies that foreign code takes by address.
+    fn copies_offset(&self) -> u64 {
+        self.result_offset()
+            .saturating_add(aligned(self.plan.returned.size))
     }
 
     fn emit(&mut self, instruction: Instruction) {
@@ -140,23 +267,44 @@ impl<'a> Adapter<'a> {
 
     fn open_frame(&mut self) -> Option<()> {
         let result_end = self
-            .result_offset()
-            .saturating_add(aligned(self.plan.returned.size));
+            .copies_offset()
+            .saturating_add(self.plan.arguments.copy_bytes());
         let size = result_end.saturating_add(RED_ZONE_BYTES as u64);
         let (_, theirs) = self.plan.arguments.stack_bytes();
         if size > MAX_TYPE_BYTES || theirs > MAX_TYPE_BYTES {
             return None;
         }
 
-        self.emit(Store(Bits64, at(Rsp, -8), Rbp));
-        self.emit(Lea(Rbp, at(Rsp, -8)));
-        self.emit(MovAbs(Rax, size.wrapping_neg()));
-        self.emit(Alu(Add, Rax, Reg(Rsp)));
+        if let Abi::Win64 = self.abi {
+            if let Direction::FromC = self.direction {
+                // This is a call from `enter`. It has no frame yet, and the first word is `rbp`.
+                self.emit(Alu(Sub, Rsp, Imm(8)));
+                self.emit(Store(Bits64, at(Rsp, 0), Rbp));
+                self.emit(Lea(Rbp, at(Rsp, 0)));
+            }
+            // Otherwise `save_arguments` has set `rbp`, just below the return address.
+            self.emit(MovAbs(Rax, size.wrapping_neg()));
+            self.emit(Alu(Add, Rax, Reg(Rbp)));
+            self.emit(Alu(Add, Rax, Imm(8)));
+        } else {
+            self.emit(Store(Bits64, at(Rsp, -8), Rbp));
+            self.emit(Lea(Rbp, at(Rsp, -8)));
+            self.emit(MovAbs(Rax, size.wrapping_neg()));
+            self.emit(Alu(Add, Rax, Reg(Rsp)));
+        }
         self.emit(Alu(And, Rax, Imm(-16)));
 
         // This is signed, so it also catches a frame that would start below address 0.
         self.emit(Alu(Cmp, Rax, Reg(R15)));
         self.refer(JumpIf(Condition::Less), Symbol::Runtime(Runtime::Overflow));
+
+        // Windows grows the stack by one guard page at a time, so a frame of more than a page has to
+        // touch each page in order, as `__chkstk` does.
+        if let Abi::Win64 = self.abi
+            && size >= PAGE_BYTES
+        {
+            self.steps.push(Step::Probe);
+        }
         self.emit(Mov(Rsp, Reg(Rax)));
         Some(())
     }
@@ -164,18 +312,32 @@ impl<'a> Adapter<'a> {
     /// The first word may be a callee or a result's address, which no piece names.
     fn save_arguments(&mut self) {
         let plan = self.plan;
-        self.emit(Lea(R10, at(Rsp, 8)));
-        self.save(Slot::Word(0), Rdi);
+        if let Abi::Win64 = self.abi {
+            // Windows may overwrite what lies below `rsp` at any time, so `rsp` moves first. The
+            // frame's `rbp` is where it is for the other convention: just below the return address.
+            self.emit(Alu(Sub, Rsp, Imm(EARLY_FRAME)));
+            if let Direction::ToC = self.direction {
+                self.emit(Store(Bits64, at(Rsp, EARLY_FRAME - 8), Rbp));
+                self.emit(Lea(Rbp, at(Rsp, EARLY_FRAME - 8)));
+            }
+            self.emit(Lea(R10, at(Rsp, EARLY_FRAME + 8)));
+        } else {
+            self.emit(Lea(R10, at(Rsp, 8)));
+        }
+        let first = self.first_register();
+        self.save(Slot::Word(0), first);
         for &piece in plan.arguments.as_slice() {
             let (from, _) = self.direction.slots(piece);
-            self.save(from, argument_register(from));
+            let carrier = self.carrier(from, matches!(self.direction, Direction::FromC));
+            self.save(from, carrier);
         }
     }
 
     fn pass_arguments(&mut self) {
-        let (plan, (given, wanted)) = (self.plan, self.direction.result_addresses());
-        if plan.returned.is_large() {
-            self.read(Rdi, Slot::Word(0));
+        let (plan, (given, wanted)) = (self.plan, self.direction.result_addresses(self.abi));
+        if plan.in_memory {
+            let first = self.first_register();
+            self.read(first, Slot::Word(0));
             self.emit(Store(Bits64, RESULT_ADDRESS, given));
         }
 
@@ -187,12 +349,21 @@ impl<'a> Adapter<'a> {
             self.pass(piece);
         }
 
-        if plan.returned.is_large() {
+        if plan.in_memory {
             self.point(wanted, Rsp, self.result_offset());
         }
     }
 
     fn copy_if_large(&mut self, piece: Piece) {
+        // Foreign code that takes a large value by address changes its own copy, and wants it aligned.
+        if let (Direction::ToC, Some(spill)) = (self.direction, piece.copy)
+            && spill.size > 16
+        {
+            self.read(Rsi, piece.ours);
+            self.point(Rdi, Rsp, self.copies_offset().saturating_add(spill.at));
+            self.copy(spill.size);
+            return self.emit(Lea(R10, at(Rbp, 16)));
+        }
         if let (Direction::ToC, Slot::Stack(offset)) = (self.direction, piece.theirs)
             && piece.value.is_large()
         {
@@ -203,9 +374,93 @@ impl<'a> Adapter<'a> {
         }
     }
 
-    fn pass(&mut self, piece: Piece) {
+    /// A value that foreign code takes by the address of a copy, though it fits in our registers. We
+    /// write the copy for a call to foreign code, and read it from the address for a call from it.
+    fn pass_copy(&mut self, piece: Piece, spill: Spill) {
         let (from, to) = self.direction.slots(piece);
-        let carrier = argument_register(to);
+        if spill.size > 16 {
+            let carrier = self.carrier(to, true);
+            let copy = self.copies_offset().saturating_add(spill.at);
+            self.point(carrier, Rsp, copy);
+            return self.deliver(to, carrier);
+        }
+        if let Direction::FromC = self.direction {
+            let start = 8 * spill.word as u16;
+            let carrier = self.carrier(to, false);
+            self.read_part(carrier, from, start, piece.value.size.saturating_sub(start as u64));
+            return self.deliver(to, carrier);
+        }
+
+        let copy = self.copies_offset().saturating_add(spill.at);
+        self.read(Rax, from);
+        let word = self.past(Rsp, copy.saturating_add(8 * spill.word as u64), R11);
+        self.emit(Store(Bits64, word, Rax));
+        if spill.word == 0 {
+            let carrier = self.carrier(to, true);
+            self.point(carrier, Rsp, copy);
+            self.deliver(to, carrier);
+        }
+    }
+
+    /// Reads the bytes that lie at `start` from the address in a slot, and no others. A copy of a value
+    /// of 3 bytes may end at the end of a page. This leaves `r11` changed, and zeroes the register's
+    /// other bytes. `start` is at most 8 * 255, since it is a word of a value.
+    fn read_part(&mut self, to: Register, address: Slot, start: u16, bytes: u64) {
+        if bytes >= 8 {
+            self.read(R11, address);
+            return self.emit(Mov(to, Mem(at(R11, start as i32))));
+        }
+
+        // The bytes come in pieces of 4, 2 and 1, whichever of them it has, from the first byte on. A
+        // piece goes in above those before it, which are `before` bytes.
+        let (has_four, has_two, has_one) = (bytes & 4 != 0, bytes & 2 != 0, bytes & 1 != 0);
+        let four: u16 = if has_four { 4 } else { 0 };
+        let two: u16 = if has_two { 2 } else { 0 };
+        let after_four = start.saturating_add(four);
+        let after_two = after_four.saturating_add(two);
+        let shift_two: u8 = if has_four { 32 } else { 0 };
+        let shift_one: u8 = shift_two + if has_two { 16 } else { 0 };
+        if has_four {
+            self.read_piece(to, address, Bits32, start, 0, true);
+        }
+        if has_two {
+            self.read_piece(to, address, Bits16, after_four, shift_two, !has_four);
+        }
+        if has_one {
+            self.read_piece(to, address, Bits8, after_two, shift_one, !has_four && !has_two);
+        }
+    }
+
+    /// One piece of `read_part`, which lies at `offset` from the address in the slot. A later piece goes
+    /// in above those before it, which is `shift` bits up.
+    fn read_piece(
+        &mut self,
+        to: Register,
+        address: Slot,
+        width: Width,
+        offset: u16,
+        shift: u8,
+        is_first: bool,
+    ) {
+        self.read(R11, address);
+        let from = at(R11, offset as i32);
+        if is_first {
+            return self.emit(Load(to, width, from));
+        }
+        self.emit(Load(R11, width, from));
+        self.emit(ShiftImm(Shl, R11, shift));
+        self.emit(Alu(Or, to, Reg(R11)));
+    }
+
+    fn pass(&mut self, piece: Piece) {
+        // A large value that comes from foreign code is the address of a copy that is ours already.
+        if let Some(spill) = piece.copy
+            && !(spill.size > 16 && matches!(self.direction, Direction::FromC))
+        {
+            return self.pass_copy(piece, spill);
+        }
+        let (from, to) = self.direction.slots(piece);
+        let carrier = self.carrier(to, matches!(self.direction, Direction::ToC));
         match self.direction {
             _ if !piece.value.is_large() => self.load(carrier, from, piece.value),
             Direction::FromC => {
@@ -223,14 +478,21 @@ impl<'a> Adapter<'a> {
     }
 
     fn finish(mut self) -> Option<Code> {
-        if self.plan.returned.is_large() {
+        if self.plan.in_memory {
             self.return_in_memory();
         } else {
             self.return_in_registers();
         }
 
-        self.emit(Lea(Rsp, at(Rbp, 8)));
-        self.emit(Mov(Rbp, Mem(at(Rbp, 0))));
+        if let Abi::Win64 = self.abi {
+            // Nothing is read from below `rsp`, which Windows may change between two instructions.
+            self.emit(Mov(Rsp, Reg(Rbp)));
+            self.emit(Mov(Rbp, Mem(at(Rsp, 0))));
+            self.emit(Alu(Add, Rsp, Imm(8)));
+        } else {
+            self.emit(Lea(Rsp, at(Rbp, 8)));
+            self.emit(Mov(Rbp, Mem(at(Rbp, 0))));
+        }
         self.emit(Ret);
         assemble(&self.steps)
     }
@@ -291,7 +553,7 @@ impl<'a> Adapter<'a> {
         match slot {
             Slot::Word(index) => saved_word(index),
             Slot::Float(index) => saved_float(index),
-            Slot::Stack(offset) => self.past(R10, offset, scratch),
+            Slot::Stack(offset) => self.past(R10, offset.saturating_add(self.shift), scratch),
         }
     }
 
@@ -320,7 +582,14 @@ impl<'a> Adapter<'a> {
     fn deliver(&mut self, slot: Slot, carrier: Register) {
         match slot {
             Slot::Word(_) => {}
-            Slot::Float(index) => self.emit(ToXmm(xmm(index), carrier)),
+            Slot::Float(index) => {
+                self.emit(ToXmm(xmm(index), carrier));
+                // Microsoft's convention has a variadic function read a float from the register of its
+                // position too, and the callee can't be told apart from one that isn't variadic.
+                if let (Direction::ToC, Abi::Win64) = (self.direction, self.abi) {
+                    self.emit(Mov(win64_register(index), Reg(carrier)));
+                }
+            }
             Slot::Stack(offset) => {
                 let word = self.past(Rsp, offset, R11);
                 self.emit(Store(Bits64, word, carrier));
@@ -364,17 +633,58 @@ impl<'a> Adapter<'a> {
 enum Step {
     Emit(Instruction),
     Refer(RelativeOp, Symbol),
+    /// Reads one word of each page between `rsp` and the address in `rax`, from the highest page down.
+    /// This uses `r11`, and changes the flags.
+    Probe,
+    /// Puts the address of the `Continue` that follows in `r11`.
+    LoadContinuation,
+    Continue,
 }
 
+/// A `LoadContinuation` is followed by its `Continue`, and none stands between another pair. The steps
+/// of anything else give `None`.
 fn assemble(steps: &[Step]) -> Option<Code> {
     let mut asm = Assembler::new();
+    let mut continuation = None;
     for &step in steps {
         match step {
+            Step::LoadContinuation => {
+                if continuation.is_some() {
+                    return None;
+                }
+                let target = asm.new_label();
+                asm.jump(LoadAddress(R11), target.label());
+                continuation = Some(target);
+            }
+            Step::Continue => {
+                if let Some(target) = continuation.take() {
+                    asm.bind(target);
+                }
+            }
             Step::Emit(instruction) => asm.emit(instruction),
             Step::Refer(op, symbol) => asm.refer(op, symbol),
+            Step::Probe => probe(&mut asm),
         }
     }
+    if continuation.is_some() {
+        return None;
+    }
     asm.finish().ok()
+}
+
+fn probe(asm: &mut Assembler)
+    ensures labels { Settles asm.old asm.new }
+{
+    let done = asm.new_label();
+    asm.emit(Mov(R11, Reg(Rsp)));
+    let next = asm.label_here();
+    asm.emit(Alu(Sub, R11, Imm(PAGE_BYTES as i32)));
+    asm.emit(Alu(Cmp, R11, Reg(Rax)));
+    asm.jump(JumpIf(Condition::BelowOrEqual), done.label());
+    asm.emit(Alu(Cmp, Rax, Mem(at(R11, 0))));
+    asm.jump(Jump, next);
+    asm.bind(done);
+    asm.emit(Alu(Cmp, Rax, Mem(at(Rax, 0))));
 }
 
 fn saved_word(index: u8) -> Address {
@@ -395,6 +705,16 @@ fn argument_register(slot: Slot) -> Register {
         Slot::Word(4) => R8,
         Slot::Word(_) => R9,
         Slot::Float(_) | Slot::Stack(_) => Rax,
+    }
+}
+
+/// Microsoft's convention passes its first four arguments in these.
+fn win64_register(index: u8) -> Register {
+    match index {
+        0 => Rcx,
+        1 => Rdx,
+        2 => R8,
+        _ => R9,
     }
 }
 

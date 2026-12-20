@@ -12,7 +12,7 @@ const FALSE: &str = "data \"N.E\" : Type 0 where\n\n\"N.f\" : \"N.E\"\n\"N.f\" =
 /// Under each choice of kernel.
 #[track_caller]
 fn ends(args: &[&str], status: i32, words: &[&str]) {
-    for kernel in ["proved", "new", "both"] {
+    for kernel in kernels().iter().copied().chain(["both"]) {
         super::ends(&[&["--kernel", kernel], args].concat(), status, words);
     }
 }

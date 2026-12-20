@@ -12,7 +12,7 @@ document: FUNCTIONALITY-CHECKLIST
 # - APPEND-ONLY. Never delete a row, even a finished one or an exception.
 #   Change a row's state in place when work lands; never add a duplicate row.
 #   To rename an id, keep the old one in renamed_from.
-# - The openrattles column takes exactly one state from meta.allowed_states.
+# - The openrattle column takes exactly one state from meta.allowed_states.
 #   Never invent a state or spell one differently.
 # - "No" is the only open state, and this file is the only place a missing
 #   feature is tracked. Do not copy a No row into TODO.yaml; the row's issue
@@ -36,7 +36,7 @@ document: FUNCTIONALITY-CHECKLIST
 
 meta:
   created: 2026-12-20
-  implementation_column: openrattles
+  implementation_column: openrattle
   reference_column: rust
   allowed_states:
     - "Yes"
@@ -47,12 +47,12 @@ meta:
     - "Others"
   sole_open_state: "No"
   areas: [language, compiler, proofs, library, tooling, frontend, backend, cloud, platform, compute]
-  columns: id / area / feature / rust / openrattles / origin / evidence / test_file / test_name / issue / reason / owner_decision / achieved_at
+  columns: id / area / feature / rust / openrattle / origin / evidence / test_file / test_name / issue / reason / owner_decision / achieved_at
   checker: python3 -B .github/scripts/functionality_checklist.py --check
-  row_count: 201
-  openrattles_state_counts:
-    "Yes": 50
-    "No": 147
+  row_count: 202
+  openrattle_state_counts:
+    "Yes": 119
+    "No": 79
     "Owner don't need it": 3
     "Owner added function": 1
     "Owner override": 0
@@ -66,119 +66,119 @@ rows:
     area: language
     feature: "One owner per value, shared & and exclusive &mut borrows"
     rust: "The borrow checker"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/compiler/borrowck, rattle/docs/REFERENCE.md]
   - id: lang-structs-enums-patterns
     area: language
     feature: "Structs, enums and pattern matching"
     rust: "struct, enum, match"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/tests/language/patterns, rattle/docs/REFERENCE.md]
   - id: lang-generics-traits
     area: language
     feature: "Generics and traits, with impl Trait and dyn"
     rust: "Generics, traits, impl Trait, dyn Trait"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/compiler/traits, rattle/tests/programs/impl_trait]
   - id: lang-closures
     area: language
     feature: "Closures that capture by reference or by move"
     rust: "Fn, FnMut, FnOnce closures"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/docs/REFERENCE.md, rattle/tests/programs]
   - id: lang-async
     area: language
     feature: "async fn, async blocks and await"
     rust: "async/await"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/tests/language/futures, rattle/docs/REFERENCE.md]
   - id: lang-async-closure-captures
     area: language
     feature: "async closures that lend their captures, and AsyncFn"
     rust: "async closures and AsyncFn (Rust 1.85)"
-    openrattles: "No"
+    openrattle: "No"
     issue: 225
     reason: "REFERENCE.md: an async closure can't lend its captures yet, and there is no AsyncFn."
   - id: lang-macros-by-example
     area: language
     feature: "Macros by example (macro_rules!)"
     rust: "macro_rules!"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/docs/MACROS.md, rattle/tests/language/macros]
   - id: lang-derive
     area: language
     feature: "#[derive] for the standard traits"
     rust: "#[derive(Debug, Clone, PartialEq, ...)]"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/tests/language/derives]
   - id: lang-proc-macros
     area: language
     feature: "Procedural macros (derive, attribute and function-like)"
     rust: "proc-macro crates"
-    openrattles: "No"
+    openrattle: "No"
     issue: 226
     reason: "REFERENCE.md lists procedural macros as missing. Needs a design (an RFC) first."
   - id: lang-threads
     area: language
     feature: "Threads, locks and atomics"
     rust: "std::thread, Mutex, atomics"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/library/os/src/lock.rt, rattle/library/os/src/semaphore.rt, rattle/docs/REFERENCE.md]
   - id: lang-static-mut
     area: language
     feature: "static mut"
     rust: "static mut"
-    openrattles: "No"
+    openrattle: "No"
     issue: 227
     reason: "REFERENCE.md lists static mut as missing; a static with a lock covers most uses."
   - id: lang-union
     area: language
     feature: "union types"
     rust: "union"
-    openrattles: "No"
+    openrattle: "No"
     issue: 228
     reason: "REFERENCE.md lists union as missing. Needed for some C interop."
   - id: lang-repr-c
     area: language
     feature: "repr(C) and repr(packed) layouts"
     rust: "#[repr(C)], #[repr(packed)]"
-    openrattles: "No"
+    openrattle: "No"
     issue: 229
     reason: "REFERENCE.md lists repr(C) and repr(packed) as missing; C and Python interop need repr(C)."
   - id: lang-inline-asm
     area: language
     feature: "Inline assembly (asm!) and core::arch intrinsics"
     rust: "asm!, core::arch"
-    openrattles: "No"
+    openrattle: "No"
     issue: 230
     reason: "REFERENCE.md lists both as missing. SIMD and GPU work want core::arch."
   - id: lang-include-bytes
     area: language
     feature: "include_bytes! and include_str!"
     rust: "include_bytes!, include_str!"
-    openrattles: "No"
+    openrattle: "No"
     issue: 231
     reason: "REFERENCE.md lists include_bytes! as missing; a web app wants to embed its assets."
   - id: lang-build-scripts
     area: language
     feature: "Build scripts that run before a crate compiles"
     rust: "build.rs"
-    openrattles: "No"
+    openrattle: "No"
     issue: 232
     reason: "REFERENCE.md lists build scripts as missing; tied to the package manager design (rfcs/0000-packages.md)."
   - id: lang-ffi-c
     area: language
     feature: "Call C functions, and be called from C"
     rust: "extern \"C\""
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/compiler/backend/abi, rattle/tests/ffi]
     reason: "A foreign function's contract is taken as an axiom; extern \"system\" and #[link] are refused."
@@ -186,7 +186,7 @@ rows:
     area: language
     feature: "Overflow checks that do not stop loops from vectorizing"
     rust: "Release builds turn overflow checks off"
-    openrattles: "No"
+    openrattle: "No"
     issue: 108
     reason: "Overflow checks keep a matmul loop scalar, 10-11x slower than Rust."
 
@@ -197,66 +197,73 @@ rows:
     area: compiler
     feature: "Compile a program to a native Linux x86-64 executable"
     rust: "rustc, x86_64-unknown-linux-gnu"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/compiler/backend/x86, rattle/compiler/cli]
   - id: compiler-hello-world-timed
     area: compiler
     feature: "A first hello world built and timed against Rust"
     rust: "cargo new; cargo run"
-    openrattles: "No"
+    openrattle: "No"
     issue: 10
     reason: "rattle/tests/programs/hello exists upstream; the timing against Rust is not done."
   - id: compiler-reproducible-bootstrap
     area: compiler
     feature: "Bootstrap the compiler from source and get the same bytes"
     rust: "Reproducible rustc builds"
-    openrattles: "No"
+    openrattle: "No"
     issue: 233
     reason: "Stage S0 of the roadmap: reproduce the bootstrap."
+  - id: compiler-llvm-backend
+    area: compiler
+    feature: "Cross-compile to every Rust target through an LLVM backend (unproved)"
+    rust: "rustc_codegen_llvm; rustc --target <triple>"
+    openrattle: "No"
+    issue: 779
+    reason: "RFC rfcs/0000-llvm-backend.md; step L1 (integer subset on x86-64 Linux, checked against the proved backend) is next."
   - id: compiler-prebuilt-release
     area: compiler
     feature: "Download a prebuilt compiler and checker"
     rust: "rustup"
-    openrattles: "No"
+    openrattle: "No"
     issue: 10
   - id: compiler-debug-info
     area: compiler
     feature: "Debug information: line tables and unwind tables"
     rust: "DWARF from rustc -g"
-    openrattles: "No"
+    openrattle: "No"
     issue: 234
     reason: "REFERENCE.md: executables name their functions but have no line or unwind tables."
   - id: compiler-clear-diagnostics
     area: compiler
     feature: "Error messages that name the cause and where"
     rust: "rustc diagnostics"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/tests/errors]
   - id: compiler-machine-diagnostics
     area: compiler
     feature: "Machine-readable diagnostics for tools and agents"
     rust: "rustc --error-format=json"
-    openrattles: "No"
+    openrattle: "No"
     issue: 127
   - id: compiler-panic-messages
     area: compiler
     feature: "Panic messages that say what went wrong (index and length)"
     rust: "index out of bounds: the len is 3 but the index is 5"
-    openrattles: "No"
+    openrattle: "No"
     issue: 125
   - id: compiler-stack-overflow-message
     area: compiler
     feature: "A stack overflow prints a message instead of a bare trap"
     rust: "thread main has overflowed its stack"
-    openrattles: "No"
+    openrattle: "No"
     issue: 126
   - id: compiler-large-returns
     area: compiler
     feature: "Large return values as cheap as in Rust"
     rust: "Return value optimization"
-    openrattles: "No"
+    openrattle: "No"
     issue: 95
     reason: "Large inline return values cost about 2.5x in a router hot path."
 
@@ -267,56 +274,56 @@ rows:
     area: proofs
     feature: "Every program is proved free of undefined behavior"
     rust: "The safe subset is sound by design; unsafe is trusted"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/compiler/proving, rattle/docs/THREAT_MODEL.md]
   - id: proofs-contracts
     area: proofs
     feature: "Contracts: requires, ensures, invariants, total"
     rust: "None built in (Prusti, Creusot, Kani outside rustc)"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/docs/REFERENCE.md, rattle/tests/language/proved]
   - id: proofs-to-machine-code
     area: proofs
     feature: "Proofs reach the machine code (assurance level A3)"
     rust: "None"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [x86-model, rattle/logic]
   - id: proofs-antt-checker
     area: proofs
     feature: "AnTT, the small checker every proof goes through"
     rust: "None"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [antt/crates/antt, antt/crates/antt-core]
   - id: proofs-std-contracts
     area: proofs
     feature: "Contracts for the whole standard library"
     rust: "None"
-    openrattles: "No"
+    openrattle: "No"
     issue: 235
     reason: "REFERENCE.md: most of the library is proved safe, but contracts cover only some modules."
   - id: proofs-generated-always-check
     area: proofs
     feature: "Generated proofs that always check"
     rust: "None"
-    openrattles: "No"
+    openrattle: "No"
     issue: 31
     reason: "REFERENCE.md: some valid functions get 'the proof generated doesn't check'."
   - id: proofs-large-crates
     area: proofs
     feature: "Proofs of very large crates in one run"
     rust: "None"
-    openrattles: "No"
+    openrattle: "No"
     issue: 236
     reason: "REFERENCE.md: 3,000 generated functions take over half of AnTT's step limit."
   - id: proofs-arm64-model
     area: proofs
     feature: "A proved model of ARM64 (A64) to carry proofs to ARM machine code"
     rust: "None"
-    openrattles: "No"
+    openrattle: "No"
     issue: 7
     reason: "arm64-model/ has started stage S2; integer user mode is not finished."
 
@@ -327,77 +334,87 @@ rows:
     area: library
     feature: "Vec, String, HashMap, BTreeMap, VecDeque, BinaryHeap and sets"
     rust: "std::collections"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/library/std/src/collections]
   - id: lib-fs
     area: library
     feature: "Files and directories"
     rust: "std::fs"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/library/std/src/fs]
   - id: lib-net-tcp-udp
     area: library
     feature: "TCP and UDP sockets, IP addresses, DNS lookup"
     rust: "std::net"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/library/std/src/net/tcp.rt, rattle/library/std/src/net/udp.rt, rattle/library/std/src/net/dns]
   - id: lib-process-spawn
     area: library
     feature: "Start a child process"
     rust: "std::process::Command"
-    openrattles: "No"
+    openrattle: "No"
     issue: 237
     reason: "REFERENCE.md: the standard library can't start a process."
   - id: lib-allocator-everywhere
     area: library
     feature: "String, maps, Rc and Arc take an allocator"
     rust: "allocator_api (nightly)"
-    openrattles: "No"
+    openrattle: "No"
     issue: 238
     reason: "REFERENCE.md: Vec and Box take an allocator; String, the maps, VecDeque, Rc and Arc don't."
   - id: lib-linux-mmap-io-uring
     area: library
     feature: "mmap, mprotect and io_uring on Linux"
     rust: "libc and io-uring crates"
-    openrattles: "No"
+    openrattle: "No"
     issue: 239
     reason: "REFERENCE.md: os::linux has only some system calls."
   - id: lib-async-executor
     area: library
     feature: "An async runtime: executor, timers and non-blocking sockets"
     rust: "tokio"
-    openrattles: "No"
+    openrattle: "No"
     issue: 240
   - id: lib-time
     area: library
     feature: "Calendar dates, time zones and HTTP dates"
     rust: "chrono, httpdate"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 241
-    reason: "std::time has clocks and Instant (see lib-clocks); dates are missing, needed for cookies and logs."
+    origin: fork
+    evidence: [stack/datetime/src/lib.rs, stack/datetime/src/zone.rs, stack/datetime/src/calendar.rs, stack/datetime/src/http.rs]
+    test_file: stack/datetime/src/tests.rs
+    test_name: a_zone_file_and_its_rule_give_the_offset_at_each_instant
+    achieved_at: 2026-12-20
   - id: lib-clocks
     area: library
     feature: "Monotonic and system clocks, durations"
     rust: "std::time"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/library/std/src/time.rt, rattle/library/std/src/time]
   - id: lib-random
     area: library
     feature: "Secure random numbers from the OS"
     rust: "getrandom, rand"
-    openrattles: "No"
+    openrattle: "No"
     issue: 242
     reason: "Needed for session ids and TLS."
   - id: lib-crypto-hash
     area: library
     feature: "SHA-2, HMAC and constant-time compare"
     rust: "sha2, hmac, subtle"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/crypto/src/sha2.rs, stack/crypto/src/hmac.rs, stack/crypto/src/ct.rs]
+    test_file: stack/crypto/src/hmac.rs
+    test_name: hmac_known_answers
     issue: 243
+    reason: "stack/crypto has SHA-256/512 (FIPS 180-4 vectors), HMAC-SHA-256 (RFC 4231), HKDF, PBKDF2 and ct::eq; tested, not proved (PR #385 by Zdgsd)."
+    achieved_at: 2026-12-20
 
   # ------------------------------------------------------------------
   # tooling: what a developer uses every day
@@ -406,42 +423,42 @@ rows:
     area: tooling
     feature: "A source formatter whose output is proved to keep the program"
     rust: "rustfmt"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/tools/format]
   - id: tool-package-manager
     area: tooling
     feature: "A package manager: depend on other people's crates by version"
     rust: "cargo and crates.io"
-    openrattles: "No"
+    openrattle: "No"
     issue: 244
     reason: "Designed in rfcs/0000-packages.md; not built."
   - id: tool-rattle-lsp
     area: tooling
     feature: "A language server for Rattle source in editors"
     rust: "rust-analyzer"
-    openrattles: "No"
+    openrattle: "No"
     issue: 45
     reason: "antt-lsp serves AnTT files; Rattle source has no server yet."
   - id: tool-antt-lsp
     area: tooling
     feature: "A language server for AnTT proofs"
     rust: "None"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [antt/crates/antt-lsp]
   - id: tool-editor-grammar
     area: tooling
     feature: "Syntax highlighting grammars (TextMate, tree-sitter)"
     rust: "rust.tmLanguage, tree-sitter-rust"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [antt/editors/tree-sitter, antt/editors/antt.tmLanguage.json]
   - id: tool-project-yaml
     area: tooling
     feature: "antt check writes the project YAML notes a new repository needs"
     rust: "cargo new"
-    openrattles: "Owner added function"
+    openrattle: "Owner added function"
     origin: fork
     evidence: [antt/crates/antt-cli/src/project_yaml.rs, docs/templates/project-yaml]
     test_file: antt/crates/antt-cli/src/project_yaml.rs
@@ -452,13 +469,13 @@ rows:
     area: tooling
     feature: "An agent toolkit for proofs (MCP server, CI action, benchmark)"
     rust: "None"
-    openrattles: "No"
+    openrattle: "No"
     issue: 128
   - id: tool-profiler-names
     area: tooling
     feature: "Profiles that name inlined functions"
     rust: "perf with DWARF"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/tools/frames, rattle/tools/profile]
     reason: "At O3, through tools/frames; plain builds lose inlined names (see compiler-debug-info)."
@@ -466,15 +483,20 @@ rows:
     area: tooling
     feature: "One command that runs a crate's tests"
     rust: "cargo test"
-    openrattles: "No"
+    openrattle: "No"
     issue: 245
     reason: "rattle/tests uses Bazel; stack/ uses stack/test.sh with plain rustc. Needs the package manager."
   - id: tool-docs-generator
     area: tooling
     feature: "API docs generated from doc comments"
     rust: "rustdoc and docs.rs"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 246
+    origin: fork
+    evidence: [stack/docs/src/source.rs, stack/docs/src/page.rs, stack/docs/src/run.rs]
+    test_file: stack/docs/src/tests.rs
+    test_name: each_public_module_gets_a_page_linked_from_its_parent
+    achieved_at: "2026-12-21"
 
   # ------------------------------------------------------------------
   # frontend: a UI library of our own design (rfcs/0058-front-end.md)
@@ -483,7 +505,7 @@ rows:
     area: frontend
     feature: "An element tree: tags, attributes, text and keyed children"
     rust: "Rust UI libraries: virtual DOM nodes"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/ui/src/element.rs]
     test_file: stack/ui/src/tests.rs
@@ -493,7 +515,7 @@ rows:
     area: frontend
     feature: "Render the tree to HTML on the server, escaped"
     rust: "Rust UI libraries: server-side rendering to HTML"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/ui/src/render.rs]
     test_file: stack/ui/src/tests.rs
@@ -503,7 +525,7 @@ rows:
     area: frontend
     feature: "Diff two trees into patches; applying them gives the new tree"
     rust: "Rust UI libraries: virtual DOM diffing"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/ui/src/diff.rs]
     test_file: stack/ui/src/tests.rs
@@ -513,7 +535,7 @@ rows:
     area: frontend
     feature: "Signals: a write wakes exactly the readers of that value"
     rust: "Rust UI libraries: signals"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/ui-state/src/signals.rs]
     test_file: stack/ui-state/src/tests.rs
@@ -523,7 +545,7 @@ rows:
     area: frontend
     feature: "An app runtime: messages in, new view, patches out"
     rust: "Rust UI libraries: a runtime and event loop"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/ui-state/src/runtime.rs]
     test_file: stack/ui-state/src/tests.rs
@@ -533,20 +555,29 @@ rows:
     area: frontend
     feature: "A markup macro to write elements like HTML"
     rust: "Rust UI libraries: HTML-like markup macros"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 247
-    reason: "Can be macro_rules! today; proc macros are missing (lang-proc-macros)."
+    origin: fork
+    evidence: [stack/ui/src/markup.rs]
+    test_file: stack/ui/src/tests/markup.rs
+    test_name: the_macro_builds_the_same_tree_as_the_builder_calls
+    achieved_at: 2026-12-20
   - id: ui-components
     area: frontend
     feature: "Components with props and children"
     rust: "Rust UI libraries: function components with props"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 248
+    origin: fork
+    evidence: [stack/ui-state/src/components.rs]
+    test_file: stack/ui-state/src/tests/components.rs
+    test_name: changing_one_childs_props_reruns_only_that_child
+    achieved_at: 2026-12-20
   - id: ui-hooks-effects
     area: frontend
     feature: "Effects and memos that rerun when their inputs change"
     rust: "Rust UI libraries: effects and memos"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/ui-state/src/reactive.rs, stack/ui-state/src/tests/memos.rs]
     test_file: stack/ui-state/src/tests/effects.rs
@@ -556,39 +587,57 @@ rows:
     area: frontend
     feature: "Event handlers on elements (click, input, submit, key)"
     rust: "Rust UI libraries: event handler attributes"
-    openrattles: "No"
-    issue: 251
-    reason: "The runtime takes messages; elements cannot name a handler yet."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-state/src/events.rs, stack/ui-state/src/runtime.rs]
+    test_file: stack/ui-state/src/tests/events.rs
+    test_name: a_click_bubbles_from_the_button_unless_stopped
+    achieved_at: 2026-12-20
   - id: ui-forms
     area: frontend
     feature: "Controlled form inputs and validation"
     rust: "Rust UI libraries: form elements"
-    openrattles: "No"
-    issue: 252
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-state/src/forms.rs, stack/ui-web/ui.js, stack/ui-web/tests.js]
+    test_file: stack/ui-state/src/tests/forms.rs
+    test_name: editing_then_submitting_collects_all_five_controls_by_name
+    achieved_at: 2026-12-20
   - id: ui-router
     area: frontend
     feature: "Client-side routing with typed routes and history"
     rust: "Rust UI libraries: typed routers"
-    openrattles: "No"
-    issue: 253
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-state/src/router.rs, stack/ui-state/browser/history.js]
+    test_file: stack/ui-state/src/tests/router.rs
+    test_name: routes_round_trip_and_history_visits_three_pages
+    achieved_at: 2026-12-20
   - id: ui-styling
     area: frontend
     feature: "Styles: classes, inline styles and scoped CSS"
     rust: "Rust UI libraries: class and style attributes"
-    openrattles: "No"
-    issue: 254
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui/src/style.rs, stack/ui/src/head.rs, stack/ui/src/render.rs]
+    test_file: stack/ui-state/src/tests/styling.rs
+    test_name: toggling_a_class_signal_patches_only_that_attribute
+    achieved_at: 2026-12-20
   - id: ui-async-resources
     area: frontend
     feature: "Load data asynchronously and show it when ready"
     rust: "Rust UI libraries: resources and futures"
-    openrattles: "No"
-    issue: 255
-    reason: "Needs lib-async-executor."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-state/src/resource.rs, stack/ui-state/src/reactive.rs]
+    test_file: stack/ui-state/src/tests/resource.rs
+    test_name: only_the_latest_load_is_displayed_and_unmount_cancels_it
+    achieved_at: 2026-12-20
   - id: ui-context
     area: frontend
     feature: "Context shared down the tree without props"
     rust: "Rust UI libraries: context providers"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/ui-state/src/context.rs]
     test_file: stack/ui-state/src/tests/context.rs
@@ -598,62 +647,85 @@ rows:
     area: frontend
     feature: "Hydrate server-rendered HTML in the browser"
     rust: "Rust UI libraries: hydration"
-    openrattles: "No"
-    issue: 257
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-web/src/hydration.rs, stack/ui-web/hydrate.js]
+    test_file: stack/ui-web/tests.js
+    test_name: hydrate_and_click
+    achieved_at: 2026-12-20
   - id: ui-fullstack-server-fns
     area: frontend
     feature: "Server functions called from the client like local ones"
     rust: "Rust UI libraries: server functions"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/rpc/src/lib.rs, stack/json/src/wire.rs, stack/rpc/src/transport.rs, stack/rpc/examples/shop.rs]
+    test_file: stack/rpc/src/tests.rs
+    test_name: a_client_build_holds_no_server_body
     issue: 258
+    reason: "server_fn! writes the client call and, under --cfg rpc_server, the route; the client build holds no server body (stack/rpc/README.md)."
+    achieved_at: 2026-12-20
   - id: ui-web-renderer
     area: frontend
     feature: "A browser renderer: apply patches to the DOM from wasm"
     rust: "Rust UI libraries: browser renderers on WebAssembly"
-    openrattles: "No"
-    issue: 259
-    reason: "Needs the wasm target (platform-wasm-compile) and JS interop."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-web/src/lib.rs, stack/ui-web/ui.js]
+    test_file: stack/ui-web/tests.js
+    test_name: counter_updates_in_browser
+    achieved_at: 2026-12-20
   - id: ui-js-interop
     area: frontend
     feature: "Call JavaScript and the DOM from Rattle in the browser"
     rust: "Rust: wasm-bindgen and web-sys"
-    openrattles: "No"
+    openrattle: "No"
     issue: 260
   - id: ui-desktop-renderer
     area: frontend
     feature: "A desktop renderer: a native window on macOS, Windows and Linux"
     rust: "Rust UI libraries: desktop renderers"
-    openrattles: "No"
+    openrattle: "No"
     issue: 261
   - id: ui-mobile-renderer
     area: frontend
     feature: "A mobile renderer for iOS and Android"
     rust: "Rust UI libraries: mobile renderers"
-    openrattles: "No"
+    openrattle: "No"
     issue: 262
   - id: ui-hot-reload
     area: frontend
     feature: "Hot reload of markup while the app runs"
     rust: "Rust UI libraries: markup hot reload"
-    openrattles: "No"
+    openrattle: "No"
     issue: 263
   - id: ui-cli
     area: frontend
     feature: "A CLI to create, serve and bundle an app"
     rust: "Rust UI libraries: a project CLI"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 264
+    origin: fork
+    evidence: [stack/app/src/run.rs, stack/app/src/page.rs]
+    test_file: stack/app/src/tests.rs
+    test_name: a_new_app_bundles_cleanly_with_its_pages_on_the_hashed_assets
+    achieved_at: "2026-12-20"
   - id: ui-accessibility
     area: frontend
     feature: "Accessible output: roles, labels, focus order"
     rust: "Rust: AccessKit"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 266
+    origin: fork
+    evidence: [stack/ui/src/a11y.rs]
+    test_file: stack/ui/src/tests/a11y.rs
+    test_name: every_control_in_a_rendered_form_has_a_role_and_a_name
+    achieved_at: 2026-12-20
   - id: ui-error-boundaries
     area: frontend
     feature: "Error boundaries: a failing component shows a fallback, the rest of the page lives"
     rust: "Rust UI libraries: error boundaries"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/ui-state/src/boundary.rs]
     test_file: stack/ui-state/src/tests/boundary.rs
@@ -663,56 +735,82 @@ rows:
     area: frontend
     feature: "Suspense: show a placeholder until async children are ready"
     rust: "Rust UI libraries: suspense"
-    openrattles: "No"
-    issue: 305
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-state/src/suspense.rs]
+    test_file: stack/ui-state/src/tests/suspense.rs
+    test_name: two_loads_reveal_one_complete_view
+    achieved_at: 2026-12-20
   - id: ui-stores
     area: frontend
     feature: "Stores: fine-grained reactive state inside nested structs and lists"
     rust: "Rust UI libraries: reactive stores"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 306
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-state/src/stores.rs]
+    test_file: stack/ui-state/src/tests/stores.rs
+    test_name: a_store_wakes_like_a_plain_model_over_generated_runs
+    achieved_at: 2026-12-20
   - id: ui-global-state
     area: frontend
     feature: "Global signals and memos usable from any component"
     rust: "Rust UI libraries: global signals"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 307
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-state/src/globals.rs]
+    test_file: stack/ui-state/src/tests/globals.rs
+    test_name: two_app_instances_each_get_their_own_copy_of_a_global
+    achieved_at: 2026-12-20
   - id: ui-coroutines
     area: frontend
     feature: "Coroutines and background futures tied to a component's life"
     rust: "Rust UI libraries: coroutines and spawned futures"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 308
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-state/src/coroutine.rs]
+    test_file: stack/ui-state/src/tests/coroutine.rs
+    test_name: removing_a_component_cancels_its_task_and_the_tick_count_stops
+    achieved_at: 2026-12-20
   - id: ui-actions
     area: frontend
     feature: "Actions: run an async task on demand and read its pending, result and error"
     rust: "Rust UI libraries: async actions"
-    openrattles: "No"
-    issue: 309
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-state/src/action.rs]
+    test_file: stack/ui-state/src/tests/action.rs
+    test_name: a_second_press_cancels_before_starting_the_replacement
+    achieved_at: 2026-12-20
   - id: ui-callbacks
     area: frontend
     feature: "Stable callbacks passed as props without re-rendering children"
     rust: "Rust UI libraries: stable callbacks"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 310
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-state/src/props.rs]
+    test_file: stack/ui-state/src/tests/props.rs
+    test_name: a_child_given_a_stable_callback_does_not_rerun_when_its_parent_does
+    achieved_at: 2026-12-20
   - id: ui-reactive-props
     area: frontend
     feature: "Rerun a hook when a plain (non-signal) prop changes"
     rust: "Rust UI libraries: reactive props"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 311
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-state/src/props.rs]
+    test_file: stack/ui-state/src/tests/props.rs
+    test_name: a_hook_on_a_plain_prop_reruns_only_when_the_prop_changes
+    achieved_at: 2026-12-20
   - id: ui-lifecycle
     area: frontend
     feature: "Mount and destroy hooks"
     rust: "Rust UI libraries: mount and unmount hooks"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/ui-state/src/lifecycle.rs]
     test_file: stack/ui-state/src/tests/lifecycle.rs
@@ -722,331 +820,479 @@ rows:
     area: frontend
     feature: "Lists and conditional rendering with stable keys"
     rust: "Rust UI libraries: keyed lists and conditional rendering"
-    openrattles: "No"
-    issue: 313
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-state/src/keyed.rs, stack/ui/src/diff.rs, stack/ui/src/element.rs]
+    test_file: stack/ui-state/src/tests/keyed.rs
+    test_name: reordering_preserves_every_row_and_its_state
+    achieved_at: 2026-12-20
   - id: ui-optional-generic-props
     area: frontend
     feature: "Optional, default and generic props, and attribute spread"
     rust: "Rust UI libraries: optional, default and generic props"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 314
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui/src/props.rs, stack/ui/src/markup.rs, stack/ui/README.md]
+    test_file: stack/ui/src/tests/props.rs
+    test_name: a_missing_required_prop_is_a_compile_error_and_a_missing_optional_one_is_not
+    reason: "ui::props! declares required (new's parameters), optional (name?: T) and default (name: T = expr) props, with generic parameters; ..attrs in markup! spreads a caller's Attrs onto the root. The compile test refuses a missing required prop, accepts missing optional ones and uses one generic props type with two item types."
+    achieved_at: 2026-12-20
   - id: ui-svg
     area: frontend
     feature: "SVG elements and attributes"
     rust: "Rust UI libraries: SVG elements"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 315
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui/src/svg.rs, stack/ui/src/element.rs, stack/ui-web/ui.js]
+    test_file: stack/ui/src/tests.rs
+    test_name: an_svg_chart_renders_with_svg_names_and_namespaces
+    achieved_at: 2026-12-20
   - id: ui-all-events
     area: frontend
     feature: "Every DOM event: pointer, touch, wheel, drag, clipboard, media, animation, transition"
     rust: "Rust UI libraries: the full DOM event set"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 316
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-state/src/events.rs, stack/ui-state/src/events/data.rs]
+    test_file: stack/ui-state/src/tests/event_data.rs
+    test_name: every_event_type_reaches_its_handler_with_typed_data
+    achieved_at: 2026-12-20
   - id: ui-element-measure
     area: frontend
     feature: "Read an element's size and position, scroll it and focus it"
     rust: "Rust UI libraries: mounted-element handles"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 317
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-state/src/mounted.rs]
+    test_file: stack/ui-state/src/tests/mounted.rs
+    test_name: an_input_is_focused_through_its_handle_and_its_rectangle_read
+    achieved_at: 2026-12-20
   - id: ui-observers
     area: frontend
     feature: "Resize and visibility observers on elements"
     rust: "Rust UI libraries: resize and visibility events"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 318
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-state/src/observe.rs]
+    test_file: stack/ui-state/src/tests/observe.rs
+    test_name: resizing_a_container_and_scrolling_an_item_into_view_each_fire_once
+    achieved_at: 2026-12-20
   - id: ui-drag-drop-files
     area: frontend
     feature: "Drag and drop, and file inputs that read file contents"
     rust: "Rust UI libraries: drag and drop, file inputs"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 319
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-state/src/transfer.rs, stack/ui-state/src/files.rs]
+    test_file: stack/ui-state/src/tests/transfer.rs
+    test_name: two_dropped_files_are_read_by_name_and_bytes
+    achieved_at: 2026-12-20
   - id: ui-document-head
     area: frontend
     feature: "Set the page title, meta tags, links, scripts and stylesheets from components"
     rust: "Rust UI libraries: document head components"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui/src/head.rs, stack/ui-server/src/lib.rs]
+    test_file: stack/ui-server/src/tests.rs
+    test_name: each_page_sets_its_own_title_and_description_in_the_served_head
     issue: 320
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    reason: "ui::head markers set the title, meta, links, style sheets and scripts from any component; render_document lifts them into the head, the last title and meta of a name winning, and they go with the component."
+    achieved_at: 2026-12-20
   - id: ui-eval-js
     area: frontend
     feature: "Run JavaScript and exchange messages with it"
     rust: "Rust UI libraries: JavaScript evaluation"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 321
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-web/src/script.rs, stack/ui-web/ui.js, stack/ui-web/examples/scripts.rs]
+    test_file: stack/ui-web/tests.js
+    test_name: scripts_talk_both_ways
+    reason: "ui_web::script runs a snippet in the page and exchanges messages with it; outside a ui-web page it returns NoPage. stack/ui-web/test.py runs it in Chrome."
+    achieved_at: 2026-12-20
   - id: ui-assets
     area: frontend
     feature: "Compile-time asset pipeline: hashed file names, image resizing and AVIF, minified CSS and JS"
     rust: "Rust UI libraries: compile-time asset pipelines"
-    openrattles: "No"
+    openrattle: "No"
     issue: 323
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    reason: "stack/assets names files by their content hash at build time, rewrites style sheet references to match and gives an import map for modules (stack/assets/test.py loads a built site in Chrome); the compile-time check waits for build scripts (#232), and minifying and images are not built yet."
   - id: ui-css-modules
     area: frontend
     feature: "Scoped CSS modules with typed class names"
     rust: "Rust UI libraries: CSS modules"
-    openrattles: "No"
-    issue: 324
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui/src/css_module.rs, stack/ui/src/style.rs]
+    test_file: stack/ui/src/tests/css_module.rs
+    test_name: two_modules_defining_title_get_different_classes
+    achieved_at: 2026-12-20
   - id: ui-fonts-favicon
     area: frontend
     feature: "Fonts and favicon bundled as assets"
     rust: "Rust UI libraries: font and favicon assets"
-    openrattles: "No"
-    issue: 325
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui/src/page_assets.rs, stack/ui/src/head.rs]
+    test_file: stack/ui/src/tests/page_assets.rs
+    test_name: the_head_links_the_favicon_and_preloads_the_font
+    achieved_at: 2026-12-20
   - id: ui-utility-css
     renamed_from: ui-tailwind
     area: frontend
     feature: "Utility-first CSS built in, with no Node install"
     rust: "Rust UI libraries: utility-CSS integration"
-    openrattles: "No"
-    issue: 326
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui/src/utility.rs]
+    test_file: stack/ui/src/tests/utility.rs
+    test_name: a_page_with_three_utilities_gets_exactly_their_rules
+    achieved_at: 2026-12-20
   - id: ui-primitive-components
     area: frontend
     feature: "A first-party set of accessible primitive components (dialog, menu, tabs, slider)"
     rust: "Rust UI libraries: primitive component sets"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 327
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-primitives/src/dialog.rs]
+    test_file: stack/ui-primitives/src/tests/dialog.rs
+    test_name: focus_is_trapped_inside_and_returned_on_close
+    achieved_at: 2026-12-20
   - id: ui-router-nested-layouts
     area: frontend
     feature: "Nested layouts and outlets in the router"
     rust: "Rust UI libraries: nested routes and layouts"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 328
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-state/src/layouts.rs, stack/ui-state/src/router.rs]
+    test_file: stack/ui-state/src/tests/layouts.rs
+    test_name: going_between_two_pages_under_one_layout_keeps_the_layout_mounted
+    achieved_at: 2026-12-20
   - id: ui-router-query-hash
     area: frontend
     feature: "Typed query and hash-fragment parameters in routes"
     rust: "Rust UI libraries: typed query and hash parameters"
-    openrattles: "No"
-    issue: 329
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-state/src/router.rs, stack/ui-state/browser/history.js]
+    test_file: stack/ui-state/src/tests/router.rs
+    test_name: typed_query_and_fragment_round_trip_special_characters
+    achieved_at: 2026-12-20
   - id: ui-router-navigation
     area: frontend
     feature: "Links, programmatic navigation, back and forward, redirects"
     rust: "Rust UI libraries: links and navigation"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-state/src/links.rs, stack/ui-state/src/router.rs, stack/ui-server/src/lib.rs]
+    test_file: stack/ui-state/src/tests/links.rs
+    test_name: a_click_back_and_a_redirect_each_leave_the_history_a_browser_would
     issue: 330
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    reason: "History::follow navigates on a plain click on a rooted link and leaves other sites, modified clicks, targets and downloads to the browser; navigate, replace, back and forward; Route::redirect is followed in history and answered 302 by ui-server."
+    achieved_at: 2026-12-20
   - id: ui-router-scroll-restore
     area: frontend
     feature: "Restore the scroll position when going back"
     rust: "Rust UI libraries: scroll restoration"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 331
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-state/src/router.rs]
+    test_file: stack/ui-state/src/tests/router.rs
+    test_name: going_back_restores_the_scroll_and_a_new_page_starts_at_the_top_or_its_fragment
+    achieved_at: 2026-12-20
   - id: ui-router-404
     area: frontend
     feature: "A not-found route and route-level error pages"
     rust: "Rust UI libraries: not-found and error routes"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-server/src/lib.rs, stack/ui-state/src/router.rs]
+    test_file: stack/ui-server/src/tests.rs
+    test_name: an_unknown_path_is_404_with_the_not_found_page
     issue: 332
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    reason: "ui-server answers an unknown path with 404 and the app's not-found page; a route's PageError gives its own error page with its status."
+    achieved_at: 2026-12-20
   - id: ui-ssg
     area: frontend
     feature: "Static site generation and incremental regeneration"
     rust: "Rust UI libraries: static site generation"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 333
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-server/src/site.rs]
+    test_file: stack/ui-server/src/tests.rs
+    test_name: a_three_page_site_builds_to_files_and_one_page_regenerates_alone
+    achieved_at: 2026-12-20
   - id: ui-streaming-ssr
     area: frontend
     feature: "Stream server-rendered HTML as suspense boundaries resolve"
     rust: "Rust UI libraries: streaming server rendering"
-    openrattles: "No"
-    issue: 334
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-web/src/stream.rs, stack/ui-web/stream.js]
+    test_file: stack/ui-web/tests/check.js
+    test_name: fast_is_interactive_before_slow_arrives
+    achieved_at: 2026-12-20
   - id: ui-server-sse
     area: frontend
     feature: "Server-sent events from a server function"
     rust: "Rust UI libraries: server-sent events"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/rpc/src/sse.rs, stack/rpc/src/stream.rs, stack/rpc/src/transport.rs, stack/client/src/lib.rs]
+    test_file: stack/rpc/src/stream/tests.rs
+    test_name: a_dropped_stream_resumes_after_the_last_event_and_gives_each_once
     issue: 335
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    reason: "stream_fn! answers with server-sent events; a Subscription resumes with Last-Event-ID after a drop and gives each event once (stack/rpc/README.md)."
+    achieved_at: 2026-12-20
   - id: ui-server-websocket
     area: frontend
     feature: "WebSockets between client and server functions"
     rust: "Rust UI libraries: WebSockets in fullstack apps"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/rpc/src/socket.rs, stack/rpc/src/lib.rs, stack/client/src/websocket.rs, stack/ws/src/blocking.rs, stack/server/src/lib.rs, stack/http/src/response.rs]
+    test_file: stack/rpc/src/socket/tests.rs
+    test_name: three_typed_messages_come_back_in_order
     issue: 336
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    achieved_at: 2026-12-20
   - id: ui-server-streams
     area: frontend
     feature: "Streamed request and response bodies, and streamed file upload"
     rust: "Rust UI libraries: streamed bodies"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/rpc/src/upload.rs, stack/rpc/src/download.rs, stack/rpc/src/lib.rs]
+    test_file: stack/rpc/src/upload/tests.rs
+    test_name: a_large_file_arrives_intact_a_part_at_a_time
     issue: 337
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    reason: "upload_fn! reads a body of any size in parts with progress; download_fn! answers with bytes of any size in frames, and a cut download is an error, never a short file."
+    achieved_at: 2026-12-20
   - id: ui-server-forms
     area: frontend
     feature: "Form and multipart submissions to server functions"
     rust: "Rust UI libraries: form and multipart payloads"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/rpc/src/form.rs, stack/rpc/form.js, stack/rpc/src/lib.rs, stack/rpc/src/transport.rs]
+    test_file: stack/rpc/src/form/tests.rs
+    test_name: a_form_with_a_file_reaches_the_function_the_same_with_or_without_a_script
     issue: 338
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    reason: "form_fn! takes URL-encoded and multipart forms with files; a plain post gets a 303 back to the page, form.js posts with fetch and gets the answer; forms from other sites are refused."
+    achieved_at: 2026-12-20
   - id: ui-server-extractors
     area: frontend
     feature: "Headers, cookies, query and full request access in server functions"
     rust: "Rust UI libraries: request extractors"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/rpc/src/context.rs, stack/rpc/src/transport.rs, stack/rpc/src/lib.rs, stack/server/src/lib.rs]
+    test_file: stack/rpc/src/tests.rs
+    test_name: a_cookie_set_in_one_call_is_read_in_the_next
     issue: 339
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    reason: "A body takes cx: &mut Context for headers, query, cookies, the client address and the request, and sets status, headers and cookies (stack/rpc/README.md)."
+    achieved_at: 2026-12-20
   - id: ui-server-middleware
     area: frontend
     feature: "Middleware and auth on server functions"
     rust: "Rust UI libraries: server middleware"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/rpc/src/lib.rs, stack/rpc/src/context.rs, stack/middleware/src/lib.rs, stack/session/src/signed.rs]
+    test_file: stack/rpc/src/tests.rs
+    test_name: a_protected_function_answers_401_until_the_caller_signs_in
     issue: 340
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    reason: "Route::layer wraps one function in middleware, Route::require checks sign-in before the arguments are read and gives the body a typed user (stack/rpc/README.md)."
+    achieved_at: 2026-12-20
   - id: ui-server-encodings
     area: frontend
     feature: "Pick the wire format: JSON, CBOR, MessagePack, postcard"
     rust: "Rust UI libraries: selectable wire formats"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/rpc/src/format.rs, stack/rpc/src/cbor.rs, stack/rpc/src/msgpack.rs, stack/rpc/src/lib.rs]
+    test_file: stack/rpc/src/tests.rs
+    test_name: one_function_gives_equal_results_in_every_format
     issue: 341
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    reason: "JSON, CBOR (RFC 8949) and MessagePack, chosen per function; postcard is not here, since it needs the Rust types on both ends (stack/rpc/README.md)."
+    achieved_at: 2026-12-20
   - id: ui-server-state
     area: frontend
     feature: "Shared server state and a custom server around the app"
     rust: "Rust UI libraries: shared server state"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/rpc/src/state.rs, stack/rpc/src/lib.rs, stack/rpc/src/context.rs]
+    test_file: stack/rpc/src/state/tests.rs
+    test_name: a_function_beside_a_custom_route_reads_state_set_up_once
     issue: 342
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    achieved_at: 2026-12-20
   - id: ui-server-driven
     renamed_from: ui-liveview
     area: frontend
     feature: "Server-driven UI: the app runs on the server and drives the browser over a socket"
     rust: "Rust UI libraries: server-driven mode"
-    openrattles: "No"
-    issue: 343
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ui-live/src/session.rs, stack/ui-live/live.js]
+    test_file: stack/ui-live/src/tests.rs
+    test_name: a_counter_survives_a_dropped_socket_and_resyncs
+    achieved_at: 2026-12-20
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
   - id: ui-native-gpu-renderer
     area: frontend
     feature: "A GPU-drawn native renderer with no web view"
     rust: "Rust UI libraries: GPU-drawn native renderers"
-    openrattles: "No"
+    openrattle: "No"
     issue: 344
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
   - id: ui-embed-in-engine
     area: frontend
     feature: "Embed the UI in a game engine or a WGPU surface"
     rust: "Rust UI libraries: embedding in engines"
-    openrattles: "No"
+    openrattle: "No"
     issue: 346
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
   - id: ui-desktop-windows
     area: frontend
     feature: "Multiple windows, popups, zoom and window events"
     rust: "Rust UI libraries: desktop window APIs"
-    openrattles: "No"
+    openrattle: "No"
     issue: 347
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
   - id: ui-desktop-tray-menu
     area: frontend
     feature: "System tray icon and native menus"
     rust: "Rust UI libraries: tray icons and native menus"
-    openrattles: "No"
+    openrattle: "No"
     issue: 348
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
   - id: ui-global-shortcuts
     area: frontend
     feature: "Global keyboard shortcuts"
     rust: "Rust UI libraries: global shortcuts"
-    openrattles: "No"
+    openrattle: "No"
     issue: 349
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
   - id: ui-native-plugins
     area: frontend
     feature: "Call platform APIs from components (Kotlin/JNI, Swift/Objective-C)"
     rust: "Rust UI libraries: native platform calls"
-    openrattles: "No"
+    openrattle: "No"
     issue: 350
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
   - id: ui-web-components
     area: frontend
     feature: "Use custom elements and web components"
     rust: "Rust UI libraries: custom elements"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 351
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-web/element.js, stack/ui-web/src/emit.rs, stack/ui-web/ui.js, stack/ui-web/examples/dial.rs]
+    test_file: stack/ui-web/tests.js
+    test_name: custom_elements_in_and_out
+    reason: "Custom events reach apps as Event::Custom; element.js exports an app as a custom element; stack/ui-web/test.py runs it in Chrome."
+    achieved_at: 2026-12-20
   - id: ui-pwa
     area: frontend
     feature: "Installable progressive web app with offline service worker"
     rust: "Rust UI libraries: progressive web apps"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 352
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-pwa/src/lib.rs, stack/ui-pwa/pwa.js, stack/ui-pwa/test.py]
+    test_file: stack/ui-pwa/src/tests.rs
+    test_name: write_puts_a_manifest_and_a_worker_that_caches_every_file
+    reason: "stack/ui-pwa writes the manifest and an offline service worker; stack/ui-pwa/test.py installs it in headless Chrome, reloads offline and applies an update."
+    achieved_at: 2026-12-20
   - id: ui-code-splitting
     area: frontend
     feature: "Split the wasm bundle and load parts lazily"
     rust: "Rust UI libraries: wasm code splitting"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 353
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui-web/lazy.js, stack/ui-web/src/lazy.rs, stack/ui-web/examples/shell.rs, stack/ui-web/examples/settings.rs]
+    test_file: stack/ui-web/test_lazy.py
+    test_name: run
+    reason: "A part built as its own Wasm chunk shows through <ui-lazy>, fetched once on first use; stack/ui-web/test_lazy.py runs it in Chrome."
+    achieved_at: 2026-12-20
   - id: ui-rust-hot-patch
     area: frontend
     feature: "Hot-patch compiled code while the app runs, keeping state"
     rust: "Rust: hot patching of compiled code"
-    openrattles: "No"
+    openrattle: "No"
     issue: 354
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
   - id: ui-bundle-installers
     area: frontend
     feature: "Bundle signed installers: .app, .dmg, .msi, .deb, .apk, .ipa"
     rust: "Rust UI libraries: app bundlers"
-    openrattles: "No"
+    openrattle: "No"
     issue: 355
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
   - id: ui-formatter
     area: frontend
     feature: "Formatter for markup inside the macro"
     rust: "Rust UI libraries: markup formatters"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 356
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui/src/format.rs]
+    test_file: stack/ui/src/tests/format.rs
+    test_name: formatting_every_example_twice_changes_nothing_and_keeps_its_tokens
+    achieved_at: 2026-12-20
   - id: ui-html-to-markup
     area: frontend
     feature: "Translate HTML into the markup macro"
     rust: "Rust UI libraries: HTML-to-markup translation"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 357
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui/src/html.rs]
+    test_file: stack/ui/src/tests/html.rs
+    test_name: translated_html_compiles_and_renders_back_to_the_same_page
+    achieved_at: 2026-12-20
   - id: ui-lint
     area: frontend
     feature: "Lint hook rules (no hooks in conditionals or loops)"
     rust: "Rust UI libraries: hook rule linting"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 358
-    reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
+    origin: fork
+    evidence: [stack/ui/src/lint.rs]
+    test_file: stack/ui/src/tests/lint.rs
+    test_name: each_rule_reports_its_example_at_the_call
+    achieved_at: 2026-12-20
   - id: ui-devtools
     area: frontend
     feature: "Developer tools: logging and a dev overlay"
     rust: "Rust UI libraries: logging and developer tools"
-    openrattles: "No"
+    openrattle: "No"
     issue: 359
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
   - id: ui-headless-testing
     area: frontend
     feature: "Test components headless and end to end in a browser"
     rust: "Rust UI libraries: headless and end-to-end testing"
-    openrattles: "No"
+    openrattle: "No"
     issue: 360
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
   - id: ui-xss-safety
     area: frontend
     feature: "Markup is escaped by default; raw HTML only by explicit opt-in"
     rust: "Rust UI libraries: escaping by default"
-    openrattles: "No"
+    openrattle: "No"
     issue: 361
     reason: "stack/ui has the element tree, SSR, diffing, signals and a runtime; this is not built yet."
 
@@ -1057,7 +1303,7 @@ rows:
     area: backend
     feature: "Parse HTTP/1.1 request heads strictly, refusing smuggling tricks"
     rust: "httparse, hyper"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/http/src/request.rs]
     test_file: stack/http/src/tests.rs
@@ -1067,7 +1313,7 @@ rows:
     area: backend
     feature: "Parse a head that arrives in pieces"
     rust: "httparse::Status::Partial"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/http/src/request.rs]
     test_file: stack/http/src/tests.rs
@@ -1077,14 +1323,14 @@ rows:
     area: backend
     feature: "An HTTP parser proved against a written grammar"
     rust: "None"
-    openrattles: "No"
+    openrattle: "No"
     issue: 151
     reason: "rattle/examples/http has the grammar and proofs in AnTT; the parser in Rattle is not written."
   - id: http-responses
     area: backend
     feature: "Build responses that carry the real length and refuse header injection"
     rust: "http::Response"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/http/src/response.rs]
     test_file: stack/http/src/tests.rs
@@ -1094,7 +1340,7 @@ rows:
     area: backend
     feature: "A router with path parameters and 405 with Allow"
     rust: "axum::Router, matchit"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/http/src/router.rs]
     test_file: stack/http/src/tests.rs
@@ -1104,7 +1350,7 @@ rows:
     area: backend
     feature: "JSON: strict decode, compact encode, round trip"
     rust: "serde_json"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/json/src/decode.rs, stack/json/src/encode.rs]
     test_file: stack/json/src/tests.rs
@@ -1114,14 +1360,19 @@ rows:
     area: backend
     feature: "Turn structs to and from JSON without hand-written code"
     rust: "serde derive"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 267
-    reason: "Needs derive for user traits or proc macros (lang-proc-macros)."
+    origin: fork
+    evidence: [stack/json/src/wire.rs, stack/json/README.md]
+    test_file: stack/json/src/wire/tests.rs
+    test_name: a_record_writes_its_fields_in_order_and_reads_them_back
+    reason: "json::record! declares a struct or plain enum and its JSON form together; json::to_string and json::from_str write and read it, refusing unknown keys, missing required fields and inexact integers. stack/test.sh json runs it."
+    achieved_at: 2026-12-20
   - id: server-serve
     area: backend
     feature: "Serve HTTP over TCP with limits on body size and connections"
     rust: "hyper server, axum::serve"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/server/src/lib.rs]
     test_file: stack/server/src/tests.rs
@@ -1131,7 +1382,7 @@ rows:
     area: backend
     feature: "Answer 503 past the connection limit instead of falling over"
     rust: "tower::limit"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/server/src/lib.rs]
     test_file: stack/server/src/tests.rs
@@ -1141,7 +1392,7 @@ rows:
     area: backend
     feature: "A handler that panics gets 500 and the server keeps running"
     rust: "tower-http CatchPanic"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/server/src/lib.rs]
     test_file: stack/server/src/tests.rs
@@ -1151,7 +1402,7 @@ rows:
     area: backend
     feature: "An example app: a page and a JSON API from the whole stack"
     rust: "axum examples"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/notes/src/lib.rs, stack/notes/src/main.rs]
     test_file: stack/notes/src/tests.rs
@@ -1161,7 +1412,7 @@ rows:
     area: backend
     feature: "Keep-alive: many requests on one connection"
     rust: "hyper HTTP/1.1 keep-alive"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/server/src/lib.rs, stack/http/src/request.rs, stack/http/src/response.rs]
     test_file: stack/server/src/tests.rs
@@ -1171,7 +1422,7 @@ rows:
     area: backend
     feature: "Chunked transfer encoding and streamed bodies"
     rust: "hyper Body streams"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/http/src/chunked.rs, stack/http/src/response.rs, stack/server/src/lib.rs]
     test_file: stack/server/src/tests.rs
@@ -1181,69 +1432,95 @@ rows:
     area: backend
     feature: "An async server instead of a thread per connection"
     rust: "tokio + hyper"
-    openrattles: "No"
+    openrattle: "No"
     issue: 270
     reason: "Needs lib-async-executor."
   - id: server-tls
     area: backend
     feature: "HTTPS (TLS 1.3)"
     rust: "rustls"
-    openrattles: "No"
+    openrattle: "No"
     issue: 271
   - id: server-http2
     area: backend
     feature: "HTTP/2"
     rust: "h2"
-    openrattles: "No"
+    openrattle: "No"
     issue: 272
   - id: server-http3
     area: backend
     feature: "HTTP/3 over QUIC"
     rust: "quinn, h3"
-    openrattles: "No"
+    openrattle: "No"
     issue: 273
   - id: server-websocket
     area: backend
     feature: "WebSockets"
     rust: "tokio-tungstenite, axum ws"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/ws/src/lib.rs, stack/client/src/websocket.rs, stack/server/src/lib.rs]
+    test_file: stack/client/src/tests/websocket.rs
+    test_name: three_messages_come_back_in_order_and_the_close_is_clean
     issue: 274
+    reason: "stack/ws (RFC 6455, checked against the Autobahn groups) is served by server after a 101 and opened by client::websocket::connect; a real client and server exchange messages and close cleanly."
+    achieved_at: 2026-12-20
   - id: server-static-files
     area: backend
     feature: "Serve static files with ETag and Range"
     rust: "tower-http ServeDir"
-    openrattles: "No"
-    issue: 275
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/files/src/serve.rs, stack/files/src/plan.rs, stack/files/README.md]
+    test_file: stack/files/src/tests.rs
+    test_name: files_are_served_over_a_real_socket_with_etag_range_and_conditions
+    achieved_at: 2026-12-20
   - id: server-middleware
     area: backend
     feature: "Middleware: logging, timeouts, CORS, compression"
     rust: "tower layers, tower-http"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/middleware/src/lib.rs, stack/middleware/src/cors.rs, stack/middleware/src/compress.rs, stack/compress/src/deflate.rs, stack/compress/src/inflate.rs, stack/compress/src/gzip.rs]
+    test_file: stack/middleware/src/compress/tests.rs
+    test_name: text_is_compressed_for_a_client_that_accepts_gzip
     issue: 276
+    reason: "Layers, CORS and gzip are here; logging is stack/log as a layer. Timeouts are the server's per-read and per-write TIMEOUT: a handler cannot be cut off without unsafe (stack/middleware/README.md)."
+    achieved_at: 2026-12-20
   - id: server-cookies-sessions
     area: backend
     feature: "Cookies and signed sessions"
     rust: "cookie, tower-sessions"
-    openrattles: "No"
-    issue: 277
-    reason: "Needs lib-crypto-hash and lib-random."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/session/src/cookie.rs, stack/session/src/signed.rs, stack/session/README.md]
+    test_file: stack/session/src/tests.rs
+    test_name: a_session_goes_through_the_server_and_back
+    achieved_at: 2026-12-19
   - id: server-auth
     area: backend
     feature: "Authentication: password hashing and bearer tokens"
     rust: "argon2, jsonwebtoken"
-    openrattles: "No"
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/auth/src/password.rs, stack/auth/src/bearer.rs, stack/auth/src/token.rs, stack/crypto/src/pbkdf2.rs]
+    test_file: stack/auth/src/tests.rs
+    test_name: the_hs256_example_of_rfc_7515_verifies
     issue: 278
+    reason: "Passwords use PBKDF2-HMAC-SHA-256 (RFC 8018), not Argon2; tokens are HS256 only until the signatures of rfcs/0000-https.md land."
+    achieved_at: 2026-12-20
   - id: server-graceful-shutdown
     area: backend
     feature: "Graceful shutdown on SIGTERM: finish open requests, then stop"
     rust: "axum with_graceful_shutdown"
-    openrattles: "No"
+    openrattle: "No"
     issue: 279
+    reason: "A program can stop the server cleanly (Stopper in stack/server/src/lib.rs); nothing catches SIGTERM yet, which needs unsafe or a crate."
   - id: http-client
     area: backend
     feature: "An HTTP client"
     rust: "reqwest, ureq"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/client/src/lib.rs, stack/client/README.md]
     test_file: stack/client/src/tests.rs
@@ -1255,26 +1532,34 @@ rows:
     area: backend
     feature: "An embedded SQL database"
     rust: "rusqlite"
-    openrattles: "No"
+    openrattle: "No"
     issue: 281
     reason: "Needs repr(C) for the C library, or a store written in Rattle."
   - id: db-postgres
     area: backend
     feature: "A Postgres client"
     rust: "tokio-postgres, sqlx"
-    openrattles: "No"
-    issue: 282
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/postgres]
+    test_file: stack/postgres/src/tests.rs
+    test_name: a_session_signs_in_with_scram_asks_and_ends_in_order
+    achieved_at: 2026-12-20
   - id: backend-logging
     area: backend
     feature: "Structured logs and traces"
     rust: "tracing, log"
-    openrattles: "No"
-    issue: 283
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/log]
+    test_file: stack/log/src/tests.rs
+    test_name: a_line_is_time_level_message_then_the_fields
+    achieved_at: 2026-12-20
   - id: backend-config-env
     area: backend
     feature: "Configuration from the environment and arguments"
     rust: "std::env, clap"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [rattle/library/std/src/env.rt, rattle/library/std/src/env]
     reason: "std::env reads variables and arguments; there is no argument-parser library yet."
@@ -1282,8 +1567,13 @@ rows:
     area: backend
     feature: "Background jobs and scheduled tasks"
     rust: "tokio::spawn, tokio-cron"
-    openrattles: "No"
+    openrattle: "Yes"
     issue: 284
+    origin: fork
+    evidence: [stack/jobs/src/queue.rs, stack/jobs/src/cron.rs, stack/jobs/src/schedule.rs]
+    test_file: stack/jobs/src/tests.rs
+    test_name: a_queue_retries_failures_with_doubling_waits_and_shuts_down_gracefully
+    achieved_at: 2026-12-20
 
   # ------------------------------------------------------------------
   # cloud: running it somewhere
@@ -1292,7 +1582,7 @@ rows:
     area: cloud
     feature: "A minimal container image: static binary, scratch base, non-root"
     rust: "cargo-chef, distroless images"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [stack/cloud/Containerfile, stack/cloud/smoke.sh]
     test_file: stack/cloud/smoke.sh
@@ -1302,7 +1592,7 @@ rows:
     area: cloud
     feature: "Build and smoke-test the image on x86-64 and arm64 in CI"
     rust: "docker buildx multi-arch"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [.github/workflows/stack-cloud.yml]
     test_file: .github/workflows/stack-cloud.yml
@@ -1312,28 +1602,39 @@ rows:
     area: cloud
     feature: "Publish signed images to a registry"
     rust: "ghcr.io with cosign"
-    openrattles: "No"
+    openrattle: "No"
     issue: 285
     reason: "Publishing needs the owner's approval; nothing is pushed today."
   - id: cloud-deploy-templates
     area: cloud
     feature: "Deploy templates for common hosts (Fly, Cloud Run, Kubernetes)"
     rust: "shuttle, community templates"
-    openrattles: "No"
-    issue: 286
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/deploy/src/fly.rs, stack/deploy/src/cloud_run.rs, stack/deploy/src/kubernetes.rs]
+    test_file: stack/deploy/src/tests.rs
+    test_name: each_file_names_the_image_port_and_health_path
+    achieved_at: 2026-12-20
   - id: cloud-serverless
     area: cloud
     feature: "Serverless functions"
     rust: "lambda_runtime, Cloudflare workers-rs"
-    openrattles: "No"
-    issue: 287
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/serverless/src/runtime.rs, stack/serverless/src/event.rs]
+    test_file: stack/serverless/src/tests.rs
+    test_name: the_loop_answers_each_invocation_and_reports_a_bad_one
+    achieved_at: 2026-12-20
   - id: cloud-health-metrics
     area: cloud
     feature: "Health checks and metrics endpoints"
     rust: "axum + prometheus"
-    openrattles: "No"
-    issue: 288
-    reason: "notes has GET /health; there is no metrics endpoint or library."
+    openrattle: "Yes"
+    origin: fork
+    evidence: [stack/metrics/src/registry.rs, stack/metrics/src/health.rs, stack/metrics/README.md]
+    test_file: stack/metrics/src/tests.rs
+    test_name: the_endpoints_work_over_a_real_socket
+    achieved_at: 2026-12-19
 
   # ------------------------------------------------------------------
   # platform: where the tools run and what programs target
@@ -1342,14 +1643,14 @@ rows:
     area: platform
     feature: "AnTT runs on Linux x86-64"
     rust: "Tier 1"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: upstream
     evidence: [antt/crates/antt-cli, .github/workflows/antt.yml]
   - id: platform-antt-linux-arm64
     area: platform
     feature: "AnTT runs on Linux ARM64"
     rust: "Tier 1"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [.github/workflows/platforms.yml]
     test_file: .github/workflows/platforms.yml
@@ -1359,7 +1660,7 @@ rows:
     area: platform
     feature: "AnTT runs on macOS on Apple silicon"
     rust: "Tier 1"
-    openrattles: "Yes"
+    openrattle: "Yes"
     origin: fork
     evidence: [.github/workflows/antt.yml]
     test_file: .github/workflows/antt.yml
@@ -1369,116 +1670,116 @@ rows:
     area: platform
     feature: "AnTT runs on Windows x86-64 and ARM64"
     rust: "Tier 1 / Tier 2"
-    openrattles: "No"
+    openrattle: "No"
     issue: 289
   - id: platform-compiler-linux-arm64
     area: platform
     feature: "The Rattle compiler runs on Linux ARM64"
     rust: "Tier 1"
-    openrattles: "No"
+    openrattle: "No"
     issue: 21
   - id: platform-compiler-macos
     area: platform
     feature: "The Rattle compiler runs on macOS on Apple silicon"
     rust: "Tier 1"
-    openrattles: "No"
+    openrattle: "No"
     issue: 290
     reason: "Use a Linux VM today."
   - id: platform-compiler-windows
     area: platform
     feature: "The Rattle compiler runs on Windows"
     rust: "Tier 1"
-    openrattles: "No"
+    openrattle: "No"
     issue: 291
   - id: platform-target-linux-arm64
     area: platform
     feature: "Compile programs for Linux ARM64"
     rust: "aarch64-unknown-linux-gnu"
-    openrattles: "No"
+    openrattle: "No"
     issue: 292
   - id: platform-target-riscv
     area: platform
     feature: "Compile programs for Linux RISC-V (RV64GC)"
     rust: "riscv64gc-unknown-linux-gnu"
-    openrattles: "No"
+    openrattle: "No"
     issue: 14
   - id: platform-target-macos
     area: platform
     feature: "Compile programs for macOS on Apple silicon"
     rust: "aarch64-apple-darwin"
-    openrattles: "No"
+    openrattle: "No"
     issue: 293
   - id: platform-target-windows
     area: platform
     feature: "Compile programs for Windows x86-64 and ARM64"
     rust: "x86_64-pc-windows-msvc, aarch64-pc-windows-msvc"
-    openrattles: "No"
+    openrattle: "No"
     issue: 294
   - id: platform-target-ios
     area: platform
     feature: "Compile libraries for iOS and iPadOS"
     rust: "aarch64-apple-ios"
-    openrattles: "No"
+    openrattle: "No"
     issue: 295
   - id: platform-target-android
     area: platform
     feature: "Compile .so libraries for Android, called through JNI"
     rust: "aarch64-linux-android"
-    openrattles: "No"
+    openrattle: "No"
     issue: 19
   - id: platform-target-wasm
     area: platform
     feature: "Compile programs for WebAssembly (wasm32 + WASI)"
     rust: "wasm32-wasip1, wasm32-unknown-unknown"
-    openrattles: "No"
+    openrattle: "No"
     issue: 20
   - id: platform-target-harmonyos
     area: platform
     feature: "Compile programs for HarmonyOS / OpenHarmony"
     rust: "aarch64-unknown-linux-ohos"
-    openrattles: "No"
+    openrattle: "No"
     issue: 109
   - id: platform-tools-in-browser
     area: platform
     feature: "Run AnTT and the compiler in a web browser"
     rust: "play.rust-lang.org (server side)"
-    openrattles: "No"
+    openrattle: "No"
     issue: 174
   - id: platform-tools-on-ios
     area: platform
     feature: "Run AnTT and the compiler on iOS and iPadOS"
     rust: "None"
-    openrattles: "No"
+    openrattle: "No"
     issue: 175
   - id: platform-tools-on-android
     area: platform
     feature: "Run AnTT and the compiler on Android"
     rust: "Termux packages"
-    openrattles: "No"
+    openrattle: "No"
     issue: 176
   - id: platform-macos-intel
     area: platform
     feature: "macOS on Intel (x86-64) as host or target"
     rust: "x86_64-apple-darwin"
-    openrattles: "Owner don't need it"
+    openrattle: "Owner don't need it"
     owner_decision: "windows, ios, linux, ios, android, web, etc please, as much as possible, but strictly no legacy like apple intel pc"
   - id: platform-32-bit-x86
     area: platform
     feature: "32-bit x86 targets"
     rust: "i686-unknown-linux-gnu, i686-pc-windows-msvc"
-    openrattles: "Owner don't need it"
+    openrattle: "Owner don't need it"
     owner_decision: "we must support all platform ... but strictly no legacy like apple intel pc"
   - id: platform-32-bit-arm
     area: platform
     feature: "32-bit ARM targets (ARMv7)"
     rust: "armv7-unknown-linux-gnueabihf"
-    openrattles: "Owner don't need it"
+    openrattle: "Owner don't need it"
     owner_decision: "we must support all platform ... but strictly no legacy like apple intel pc"
   - id: platform-windows-gnu
     area: platform
     feature: "Windows with the GNU (MinGW) toolchain"
     rust: "x86_64-pc-windows-gnu"
-    openrattles: "No"
+    openrattle: "No"
     issue: 296
     reason: "No owner ruling covers it; Windows work (#16) targets MSVC first."
 
@@ -1489,49 +1790,49 @@ rows:
     area: compute
     feature: "Run kernels on NVIDIA GPUs (CUDA-compatible PTX, not a CUDA clone)"
     rust: "rust-cuda, cudarc"
-    openrattles: "No"
+    openrattle: "No"
     issue: 297
   - id: compute-amd
     area: compute
     feature: "Run kernels on AMD GPUs (ROCm / HIP)"
     rust: "None mature"
-    openrattles: "No"
+    openrattle: "No"
     issue: 298
   - id: compute-spirv
     area: compute
     feature: "Run kernels through Vulkan or OpenCL (SPIR-V)"
     rust: "rust-gpu, wgpu"
-    openrattles: "No"
+    openrattle: "No"
     issue: 299
   - id: compute-metal
     area: compute
     feature: "Run kernels on Apple GPUs (Metal)"
     rust: "metal-rs"
-    openrattles: "No"
+    openrattle: "No"
     issue: 300
   - id: compute-tpu-trainium
     area: compute
     feature: "Run on Google TPU and AWS Trainium / Inferentia through StableHLO"
     rust: "None"
-    openrattles: "No"
+    openrattle: "No"
     issue: 24
   - id: compute-simd
     area: compute
     feature: "Portable SIMD on the CPU"
     rust: "std::simd, core::arch"
-    openrattles: "No"
+    openrattle: "No"
     issue: 301
     reason: "core::arch is missing (lang-inline-asm)."
   - id: python-extension
     area: compute
     feature: "Write Python extension modules and ship wheels"
     rust: "PyO3, maturin"
-    openrattles: "No"
+    openrattle: "No"
     issue: 302
     reason: "Designed in rfcs/0000-python-interop.md; needs repr(C)."
   - id: python-pytorch-ops
     area: compute
     feature: "PyTorch operators written in Rattle (torch.library)"
     rust: "tch-rs"
-    openrattles: "No"
+    openrattle: "No"
     issue: 303

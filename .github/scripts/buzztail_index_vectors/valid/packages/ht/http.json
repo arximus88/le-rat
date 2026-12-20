@@ -1,0 +1,4 @@
+{"t":"owners","github":[{"id":1000001,"login":"someone"}]}
+{"t":"version","vers":"0.1.0","url":"https://github.com/someone/http/releases/download/v0.1.0/http-0.1.0.zip","sha256":"53d60abdb42fd37a50a40c2d55ec8ca1a9e049bb4301035c13eafb6fa31753bb","size":48211,"crates":["http"],"requires":{"ascii":"0.2.0"},"description":"An HTTP/1.1 parser","license":"Apache-2.0"}
+{"t":"version","vers":"0.1.1","url":"https://github.com/someone/http/releases/download/v0.1.1/http-0.1.1.zip","sha256":"b2bc88467c1dc2631530efd32d636ecca9c60eb32e458be6627638e58e6e7d86","size":48390,"crates":["http"],"requires":{"ascii":"0.2.0"},"description":"An HTTP/1.1 parser","license":"Apache-2.0"}
+{"t":"yank","vers":"0.1.0","reason":"unsound contract of Request::parse, fixed in 0.1.1"}

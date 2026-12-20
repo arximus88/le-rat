@@ -21,5 +21,6 @@ allowances = [
   ("plan::Pieces::impl-Drop::drop", fallible_allocations),
   ("plan::Plan::impl-Drop::drop", fallible_allocations),
   ("plan::Slot::impl-Clone::clone", no_more),
+  ("plan::Spill::impl-Clone::clone", no_more),
   ("plan::Slots::impl-Clone::clone", no_more),
 ]

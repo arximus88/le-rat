@@ -380,9 +380,9 @@ pub enum Tm {
 const FIXED_NAMES: &[&str] = &["_", "*", "0", "j", "w", "x", "y", "z"];
 
 /// How much a session's shared arena reserves, per table (entries, not bytes). Address space
-/// only — memory is committed as entries are written (`antt_appendvec`), except the three
-/// interner indexes, committed whole when the session opens (their untouched pages stay the zero
-/// page) — so the large figures cost nothing resident; what they must stay under is the process's address-space limit and the
+/// only — memory is committed as entries are written (`antt_appendvec`; the three interner indexes
+/// commit a tier at a time, the first when the session opens) — so the large figures cost nothing resident, and on
+/// Windows, which charges memory when it is committed, little commit charge; what they must stay under is the process's address-space limit and the
 /// `u32` id space. `LARGE`, `SMALL` and `with_nodes` give each run table as many entries as the node table.
 /// [`Terms::final_lengths`] tells how full those four are.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -653,7 +653,7 @@ impl SharedTerms {
     ///
     /// # Errors
     /// If the operating system refuses the reservation (an address-space limit below what
-    /// `cap` asks is the usual cause), refuses to commit an index (a commit or memory limit), or
+    /// `cap` asks is the usual cause), refuses to commit the first tier of an index (a commit or memory limit), or
     /// a size passes the `u32` id space (`TooLarge`, which names no figure); the message says which.
     pub fn reserve(cap: ArenaCapacity) -> Result<Writers, antt_appendvec::ReserveError> {
         let too_large = antt_appendvec::ReserveError::TooLarge;
@@ -1290,6 +1290,19 @@ fn level_of_atoms(atoms: &[u64]) -> Level {
 
 const INDEX_FULL: &str =
     "an index of the term arena filled before its table: a KERNEL BUG, please report it";
+
+/// What an index of the shared arena returned, from `make_room` or `insert`. An index that is full is
+/// a kernel bug ([`INDEX_FULL`]); one that could not commit its next tier raises the arena's commit
+/// refusal (limit 0), as a refused push does ([`place`]), and does not return. The three interners
+/// call `make_room` BEFORE they push anything, so that a refusal leaves every table as it was; the
+/// `insert` that follows an `Ok` cannot be refused, and goes through here only to unwrap.
+#[inline]
+fn indexed(r: Result<(), antt_appendvec::IndexFull>) {
+    match r {
+        Err(antt_appendvec::IndexFull::Commit { .. }) => arena_full_at(ArenaFull::Commit, 0),
+        r => r.expect(INDEX_FULL),
+    }
+}
 
 /// What `at` spans of a payload arena.
 fn payload<T: Copy>(r: &Reader<T>, at: Span32) -> &[T] {
@@ -2076,6 +2089,8 @@ impl Terms {
                 if let Some(&id) = w.level_ids.get(&l) {
                     return id;
                 }
+                // (before any push: see `indexed`)
+                indexed(w.level_ix.make_room());
                 let off = pushed(
                     w.level_atoms.extend_from_slice(&atoms),
                     ArenaTable::LevelAtoms,
@@ -2091,7 +2106,7 @@ impl Terms {
                 );
                 assert_eq!(w.level_values.len(), id as usize);
                 w.level_values.push(l.clone());
-                (w.level_ix.insert(h, id)).expect(INDEX_FULL);
+                indexed(w.level_ix.insert(h, id));
                 w.level_ids.insert(l, LevelId(id));
                 LevelId(id)
             }),
@@ -2155,6 +2170,8 @@ impl Terms {
                 if let Some(id) = in_turn.then(find).flatten() {
                     return (LitId(id), false);
                 }
+                // (before any push: see `indexed`)
+                indexed(w.lit_ix.make_room());
                 let len = u32::try_from(l.bytes.len()).unwrap_or_else(|_| arena_full());
                 let off = place(
                     w.lit_bytes.extend_from_slice(&l.bytes),
@@ -2172,7 +2189,7 @@ impl Terms {
                 );
                 assert_eq!(w.lit_values.len(), id as usize);
                 w.lit_values.push(l.clone());
-                (w.lit_ix.insert(h, id)).expect(INDEX_FULL);
+                indexed(w.lit_ix.insert(h, id));
                 (LitId(id), true)
             }),
             Backing::Task => {
@@ -2232,6 +2249,8 @@ impl Terms {
                 if let Some(id) = in_turn.then(find).flatten() {
                     return Name(id);
                 }
+                // (before any push: see `indexed`)
+                indexed(w.name_ix.make_room());
                 let off = pushed(
                     w.name_bytes.extend_from_slice(s.as_bytes()),
                     ArenaTable::NameBytes,
@@ -2247,7 +2266,7 @@ impl Terms {
                 );
                 assert_eq!(w.name_values.len(), id as usize);
                 w.name_values.push(s.into());
-                (w.name_ix.insert(h, id)).expect(INDEX_FULL);
+                indexed(w.name_ix.insert(h, id));
                 Name(id)
             }),
             Backing::Task => {
@@ -3752,12 +3771,10 @@ mod tests {
         let in_base = sample(&root, Level::constant(0));
         let base_len = root.len();
         let hash_before = hash_term(&root, &NoRefs, in_base);
-        let text_before = Printer::new(
-            &root,
-            Box::leak(Box::new(crate::Globals::on(crate::StackBudget::UNLIMITED))).items(),
-            crate::StackBudget::UNLIMITED,
-        )
-        .term(&[], in_base);
+        // (a session of its own, which is dropped with the test: leaked, each of three kept its whole arena)
+        let globals = crate::Globals::on(crate::StackBudget::UNLIMITED);
+        let text_before =
+            Printer::new(&root, globals.items(), crate::StackBudget::UNLIMITED).term(&[], in_base);
         let f_name = root.name("f");
         let l0 = root.level(Level::constant(0));
         root.close_block(&[in_base]);
@@ -3770,12 +3787,7 @@ mod tests {
         assert_eq!(ts.final_lengths()[0], base_len);
         assert_eq!(hash_term(&ts, &NoRefs, in_base), hash_before);
         assert_eq!(
-            Printer::new(
-                &ts,
-                Box::leak(Box::new(crate::Globals::on(crate::StackBudget::UNLIMITED))).items(),
-                crate::StackBudget::UNLIMITED
-            )
-            .term(&[], in_base),
+            Printer::new(&ts, globals.items(), crate::StackBudget::UNLIMITED).term(&[], in_base),
             text_before
         );
         // interning is shared-first: an existing name or level keeps its shared id
@@ -3796,12 +3808,7 @@ mod tests {
         assert!(in_scratch.0 >= SCRATCH);
         assert_eq!(hash_term(&ts, &NoRefs, in_scratch), hash_before);
         assert_eq!(
-            Printer::new(
-                &ts,
-                Box::leak(Box::new(crate::Globals::on(crate::StackBudget::UNLIMITED))).items(),
-                crate::StackBudget::UNLIMITED
-            )
-            .term(&[], in_scratch),
+            Printer::new(&ts, globals.items(), crate::StackBudget::UNLIMITED).term(&[], in_scratch),
             text_before
         );
         // a scratch node may name a published one (never the reverse), through a plain child and

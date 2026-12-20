@@ -25,15 +25,15 @@ pub(super) fn hints(parser: &mut Parser<'_>)
     ensures { Parses hints parser.old parser.new }
 {
     if parser.at(Pound) {
-        skip_hints(parser, false);
+        skip_hints(parser, false, false);
     }
 }
 
 #[cold]
-pub(super) fn skip_hints(parser: &mut Parser<'_>, is_closure: bool)
-    ensures { Parses (skip_hints is_closure) parser.old parser.new }
+pub(super) fn skip_hints(parser: &mut Parser<'_>, is_closure: bool, inner_only: bool)
+    ensures { Parses (skip_hints is_closure inner_only) parser.old parser.new }
 {
-    let end = after_hints(&parser.tokens, is_closure);
+    let end = after_hints(&parser.tokens, is_closure, inner_only);
     let len = parser.tokens.unread().saturating_sub(end.unread());
     parser.tokens.advance(len);
 }
@@ -41,17 +41,17 @@ pub(super) fn skip_hints(parser: &mut Parser<'_>, is_closure: bool)
 pub(super) fn at_hinted_call(parser: &Parser<'_>) -> bool
     ensures { result ≡ passes at_hinted_call parser.now }
 {
-    at_call(&after_hints(&parser.tokens, false))
+    at_call(&after_hints(&parser.tokens, false, false))
 }
 
-fn after_hints<'src>(tokens: &Lexer<'src>, is_closure: bool) -> Lexer<'src>
-    ensures rest { result.rest ≡ after_hints MAX_FILE_BYTES is_closure tokens.now.rest }
+fn after_hints<'src>(tokens: &Lexer<'src>, is_closure: bool, inner_only: bool) -> Lexer<'src>
+    ensures rest { result.rest ≡ after_hints MAX_FILE_BYTES is_closure inner_only tokens.now.rest }
     ensures input { result.input ≡ tokens.now.input }
 {
     let mut end = tokens.checkpoint();
     for _ in 0..MAX_FILE_BYTES {
         let mut ahead = end.checkpoint();
-        if !skip_hint(&mut ahead, is_closure) {
+        if !skip_hint(&mut ahead, is_closure, inner_only) {
             return end;
         }
         end = ahead;
@@ -59,13 +59,13 @@ fn after_hints<'src>(tokens: &Lexer<'src>, is_closure: bool) -> Lexer<'src>
     end
 }
 
-fn skip_hint(tokens: &mut Lexer<'_>, is_closure: bool) -> bool
+fn skip_hint(tokens: &mut Lexer<'_>, is_closure: bool, inner_only: bool) -> bool
     ensures rest {
-        after_hint is_closure tokens.old.rest ≡ (if result then Some tokens.new.rest else None)
+        after_hint is_closure inner_only tokens.old.rest ≡ (if result then Some tokens.new.rest else None)
     }
     ensures input { tokens.new.input ≡ tokens.old.input }
 {
-    if !is_at(tokens, Pound) {
+    if !is_at(tokens, Pound) || (inner_only && !is_second(tokens, Bang)) {
         return false;
     }
     tokens.advance(tokens.token_len());

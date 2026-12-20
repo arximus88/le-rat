@@ -822,8 +822,9 @@ fn a_step_with_no_record_packs_says_and_writes_all_else_as_ever() {
         PACKS.set(|_, _| true);
         files(&some.0.join("Aa/records")).len()
     });
-    // (beside the built-in modules' file)
-    assert_eq!(made, [2, 3]);
+    // (beside the built-in modules' file, if the program has a build id: on Windows the tests have none)
+    let built_in = usize::from(crate::tests::has_a_build_id());
+    assert_eq!(made, [1 + built_in, 2 + built_in]);
     // (nor does the check of one file make a pack)
     let dir = Room::new("no-packs-file").0.join("cache");
     let made = antt_terms::with_large_stack(move |stack| {
@@ -5525,8 +5526,10 @@ fn a_part_that_enters_late_is_taken() {
     let with = files(&room.0.join("Cd"));
     std::fs::remove_dir_all(room.0.join("Cd")).expect("removed");
     accepted(&over("Cd", plain, &[]));
-    // (a step over no directory keeps the built-in modules)
-    std::fs::remove_file(room.0.join("Cd/records/built-in")).expect("written");
+    // (a step over no directory keeps the built-in modules, if the program has a build id: on Windows the tests have none)
+    if crate::tests::has_a_build_id() {
+        std::fs::remove_file(room.0.join("Cd/records/built-in")).expect("written");
+    }
     assert!(
         with == files(&room.0.join("Cd")),
         "the listed directory moved a byte"

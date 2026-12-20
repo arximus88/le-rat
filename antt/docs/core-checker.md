@@ -26,7 +26,7 @@ So a build in steps wants every step's whole files; libraries that are shipped a
 
 | option | |
 |---|---|
-| `--kernel proved\|new\|both` | which kernel checks; the proved one by default, which runs on Linux and Windows alone. `both` reads the inputs twice, for the main kernel and then for the proved one, whose run is printed; it passes only if both pass, and the inputs must not change meanwhile. If the option is given, a line `kernel: …` begins each run |
+| `--kernel proved\|new\|both` | which kernel checks; the proved one by default where it runs (Linux, macOS and Windows), and the main one elsewhere. `both` reads the inputs twice, for the main kernel and then for the proved one, whose run is printed; it passes only if both pass, and the inputs must not change meanwhile. If the option is given, a line `kernel: …` begins each run |
 | `--show NAME` | (the kernel's name, as `antt print` shows it) prints the definition's statement, after all that the statement mentions, directly or not; then what the body rests on. It does not print the body. The kernel's definitions that an input can name (`Prim.Fiber`, `Prim.IsContr` and `Prim.Equiv`) are named, not printed |
 | `--allow-axioms NAME,…` | the items with no proof that you accept; each one in use is printed with all that it mentions |
 | `--hashes` | in place of each item that `--show` or an axiom would print, a line `-- content hash of NAME: …` (`export-format.md`): for a definition the hashes of its interface and its body, for a shown statement that of its term. A hash covers the item's own terms and other items by name, so compare all lines |

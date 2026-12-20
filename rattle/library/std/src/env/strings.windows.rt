@@ -1,0 +1,305 @@
+// Copyright 2026 Anthropic PBC
+// Modified by the Open Rattle contributors, 2026.
+// SPDX-License-Identifier: Apache-2.0
+
+//! The arguments and the variables as `OsString`s, and the paths that variables hold, on Windows (the twin of
+//! `env/strings.rt`). Only the paths part differs: the temporary and home directories, and the list syntax of
+//! `PATH` (`;` and quotes, not `:`).
+
+use core::marker::Model;
+use crate::env::{Args, args, environment, var_bytes};
+use crate::error::Error;
+use crate::ffi::{AsOsStr, IntoOsStr, OsString, RefOsStr};
+use crate::vec::Vec;
+use crate::os::windows::env::buffers::next_size;
+use crate::os::windows::kernel32::GetTempPathW;
+use crate::os::windows::wide::from_wide_lossy;
+use crate::fmt::{self, Debug, Display, Formatter};
+use crate::path::{PathBuf, split_at_first};
+use crate::string::String;
+
+pub fn args_os() -> ArgsOs
+    ensures { result ≡ specs.env.arguments this-call.ends }
+{
+    ArgsOs(args())
+}
+
+#[derive(Drop)]
+pub struct ArgsOs(Args);
+
+impl Model for ArgsOs {
+    ghost Value = { List (List ℕ) };
+    ghost ArgsOs = { λ left. left };
+}
+
+impl Iterator for ArgsOs {
+    type Item = OsString;
+
+    ghost next_gives = { specs.iter.Lifted specs.iter.YieldsFirst };
+    ghost remaining = { specs.remaining.from_first λ it. it };
+
+    fn next(&mut self) -> Option<OsString> {
+        Some(owned(self.0.next_bytes()?))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.0.size_hint()
+    }
+}
+
+impl DoubleEndedIterator for ArgsOs {
+    ghost next_back_gives = { specs.iter.Lifted specs.iter.YieldsLast };
+    ghost remaining_back = { specs.remaining.from_last λ it. it };
+
+    fn next_back(&mut self) -> Option<OsString> {
+        Some(owned(self.0.next_bytes_back()?))
+    }
+}
+
+impl ExactSizeIterator for ArgsOs {
+    ghost len_gives = { λ it len. len ≡ length it };
+
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+}
+
+fn owned(bytes: &[u8]) -> OsString
+    ensures { result ≡ bytes.now }
+{
+    RefOsStr::from_bytes(bytes).to_os_string()
+}
+
+// ---- Variables
+
+pub fn var_os<K: AsOsStr + Drop>(name: K) -> Option<OsString>
+    ensures {
+        (bytes : List ℕ)
+        × K-AsOsStr.as_ref_gives name bytes
+        × (result ≡ specs.env.first_value bytes (specs.env.environment this-call.ends))
+    }
+{
+    Some(owned(var_bytes(name.as_ref().bytes)?))
+}
+
+pub fn vars_os() -> VarsOs
+    ensures { result ≡ specs.env.variables (specs.env.environment this-call.ends) }
+{
+    VarsOs(environment())
+}
+
+/// It skips an entry that has no `=` after its first byte. A contract sees the names and values that are left.
+#[derive(Drop)]
+pub struct VarsOs(Args);
+
+impl Model for VarsOs {
+    ghost Value = { List (List ℕ × List ℕ) };
+    ghost VarsOs = { λ entries. specs.env.variables entries };
+}
+
+impl Iterator for VarsOs {
+    type Item = (OsString, OsString);
+
+    ghost next_gives = { specs.iter.Lifted specs.iter.YieldsFirst };
+    ghost remaining = { specs.remaining.from_first λ it. it };
+
+    fn next(&mut self) -> Option<(OsString, OsString)> {
+        first_variable(&mut self.0)
+    }
+}
+
+fn first_variable(entries: &mut Args) -> Option<(OsString, OsString)>
+    ensures { specs.iter.YieldsFirst (specs.env.variables entries.old) result (specs.env.variables entries.new) }
+{
+    while let Some(entry) = entries.next_bytes() {
+        if let Some(found) = name_and_value(entry) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn name_and_value(entry: &[u8]) -> Option<(OsString, OsString)>
+    ensures { result ≡ specs.env.variable entry.now }
+{
+    let (first, rest) = entry.split_at_checked(1)?;
+    let (more, value) = split_at_first(rest, b'=')?;
+    let mut name = owned(first);
+    name.push(RefOsStr::from_bytes(more));
+    Some((name, owned(value)))
+}
+
+pub fn vars() -> Vars
+    ensures { result ≡ specs.env.variables (specs.env.environment this-call.ends) }
+{
+    Vars(vars_os())
+}
+
+#[derive(Drop)]
+pub struct Vars(VarsOs);
+
+impl Model for Vars {
+    ghost Value = { List (List ℕ × List ℕ) };
+    ghost Vars = { λ left. left };
+}
+
+impl Iterator for Vars {
+    type Item = (String, String);
+
+    ghost next_gives = { specs.iter.Lifted specs.iter.YieldsFirst };
+    ghost remaining = { specs.remaining.from_first λ it. it };
+
+    /// Panics if the name or the value isn't UTF-8.
+    fn next(&mut self) -> Option<(String, String)>
+        panics_only_if { 0 < length self.old }
+    {
+        let (name, value) = self.0.next()?;
+        Some((name.into_string().unwrap(), value.into_string().unwrap()))
+    }
+}
+
+// ---- Paths
+
+/// Where `GetTempPathW` says: the first of `TMP`, `TEMP`, `USERPROFILE` and the Windows directory (page:
+/// win32/api/fileapi/nf-fileapi-gettemppathw). It ends with a backslash, as the system gives it. Rust uses
+/// `GetTempPath2W`, which differs only for a process that runs as SYSTEM and needs Windows 11, and the interface
+/// has the older call (Windows 10 is the floor). The call fails only for a buffer error; that aborts.
+#[partial]
+#[unconfined]
+pub fn temp_dir() -> PathBuf {
+    let mut size: usize = 261;
+    loop {
+        let mut buffer: Vec<u16> = Vec::with_capacity(size);
+        let mut index = 0;
+        while index < size {
+            buffer.push(0);
+            index += 1;
+        }
+        let length = unsafe { GetTempPathW(size as u32, buffer.as_mut_slice().as_mut_ptr()) } as usize;
+        if length == 0 {
+            core::panicking::abort("GetTempPathW failed");
+        }
+        if length < size {
+            buffer.truncate(length);
+            return PathBuf::from(owned(from_wide_lossy(buffer.as_slice()).as_slice()));
+        }
+        // Too small: `length` is the size that it needs, with the zero (measured: a path of 250 characters and a buffer
+        // of 100 gives 252, the path, its backslash and the zero). Rust loops without an end here and panics only if
+        // the call fails; this one aborts if the size would pass `next_size`'s limit.
+        match next_size(size, length) {
+            Some(bigger) => size = bigger,
+            None => core::panicking::abort("GetTempPathW: the path does not fit in 65,536 units"),
+        }
+    }
+}
+
+/// `USERPROFILE` if it is set and not empty. Rust then asks the process token for the profile directory
+/// (`GetUserProfileDirectoryW`, `userenv.dll`, with `OpenProcessToken` from `advapi32.dll`): neither is in the
+/// interface yet, so that fallback is `None` here.
+#[partial]
+#[unconfined]
+pub fn home_dir() -> Option<PathBuf> {
+    if let Some(path) = var_os("USERPROFILE") && !path.is_empty() {
+        return Some(PathBuf::from(path));
+    }
+    None
+}
+
+/// Splits a list such as `PATH` at its semicolons. A double quote switches "in quotes" and is dropped, and a
+/// semicolon in quotes is part of the path. An empty piece is a path too (`a;;b` is three), and `""` is one
+/// empty path. These are Rust's rules for Windows (`split_paths` of Rust 1.94.1,
+/// `library/std/src/sys/pal/windows/os.rs`; the same code is in `library/std/src/sys/paths/windows.rs` of later
+/// versions), which Rust found by trying Windows' own splitting.
+pub fn split_paths<'a, S: IntoOsStr<'a>>(list: S) -> SplitPaths<'a>
+    ensures { elim result [ Some bytes ↦ S-IntoOsStr.into_os_str_gives list bytes | None ↦ ⊥ ] }
+{
+    SplitPaths { rest: list.into_os_str().as_bytes(), owes: true }
+}
+
+#[derive(Drop)]
+pub struct SplitPaths<'a> {
+    rest: &'a [u8],
+    /// A separator was taken by the last call, so this call gives a piece even if it is empty.
+    owes: bool,
+}
+
+impl<'a> Model for SplitPaths<'a> {
+    ghost Value = { Option (List ℕ) };
+    // `owes` is not in the model: the clauses are Linux's (a colon splits), and nothing proves them for Windows.
+    ghost SplitPaths = { λ rest owes. specs.env.bytes_of (Some rest) };
+}
+
+impl Iterator for SplitPaths<'_> {
+    type Item = PathBuf;
+
+    ghost next_gives = { specs.iter.Lifted (specs.env.SplitsPaths λ it. it.bytes) };
+    ghost remaining = { specs.env.splitting_paths λ it. it.bytes };
+
+    fn next(&mut self) -> Option<PathBuf> {
+        let owed = self.owes;
+        self.owes = false;
+        let mut piece: Vec<u8> = Vec::new();
+        let mut in_quotes = false;
+        let mut at = 0;
+        let bytes = self.rest;
+        while at < bytes.len() {
+            let byte = bytes[at];
+            at += 1;
+            if byte == b'"' {
+                in_quotes = !in_quotes;
+            } else if byte == b';' && !in_quotes {
+                self.owes = true;
+                break;
+            } else {
+                piece.push(byte);
+            }
+        }
+        self.rest = bytes.split_at(at).1;
+        if !owed && piece.is_empty() {
+            return None;
+        }
+        Some(PathBuf::from(owned(piece.as_slice())))
+    }
+}
+
+/// Fails if a path has a double quote, which cannot be written in the list. A path with a semicolon is put in
+/// quotes.
+#[partial]
+#[never_panics]
+pub fn join_paths<I, P>(paths: I) -> Result<OsString, JoinPathsError>
+where
+    I: IntoIterator<Item = P>,
+    I::IntoIter: Drop,
+    P: AsOsStr + Drop,
+{
+    let (mut list, mut separator) = (OsString::new(), "");
+    for path in paths {
+        let text = path.as_ref();
+        if text.as_bytes().contains(&b'"') {
+            return Err(JoinPathsError(()));
+        }
+        list.push(separator);
+        if text.as_bytes().contains(&b';') {
+            list.push("\"");
+            list.push(text);
+            list.push("\"");
+        } else {
+            list.push(text);
+        }
+        separator = ";";
+    }
+    Ok(list)
+}
+
+#[derive(Debug, Drop)]
+pub struct JoinPathsError(());
+
+impl Display for JoinPathsError {
+    ghost shows = { λ _. Some specs.fmt.message };
+
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_message("path segment contains `\"`")
+    }
+}
+
+impl Error for JoinPathsError {}

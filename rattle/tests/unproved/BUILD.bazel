@@ -153,6 +153,46 @@ logic_test(
 )
 
 logic_test(
+    name = "targets_test",
+    size = "small",
+    compiler = "//bazel:rattle",
+    data = ["//library/core:core_files"],
+    program = "targets.sh",
+)
+
+logic_test(
+    name = "std_windows_test",
+    size = "medium",
+    compiler = "//bazel:rattle",
+    data = glob(["std_windows/**"]) + [
+        "//library/access:access_files",
+        "//library/alloc:alloc_files",
+        "//library/core:core_files",
+        "//library/global:global_files",
+        "//library/heap:heap_files",
+        "//library/os:os_files",
+        "//library/std:std_files",
+    ],
+    program = "std_windows.sh",
+)
+
+logic_test(
+    name = "std_windows_paths_test",
+    size = "medium",
+    compiler = "//bazel:rattle",
+    data = glob(["std_windows_paths/**"]) + [
+        "//library/access:access_files",
+        "//library/alloc:alloc_files",
+        "//library/core:core_files",
+        "//library/global:global_files",
+        "//library/heap:heap_files",
+        "//library/os:os_files",
+        "//library/std:std_files",
+    ],
+    program = "std_windows_paths.sh",
+)
+
+logic_test(
     name = "stale_test",
     compiler = "//bazel:rattle",
     data = ["//library/core:core_files"],

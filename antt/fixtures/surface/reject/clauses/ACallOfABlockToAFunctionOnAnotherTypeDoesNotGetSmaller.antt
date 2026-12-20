@@ -1,0 +1,30 @@
+-- expect: reject [NotStructural] k
+-- message: `f` never calls `k`, directly or through another function, so the two need not share a `mutual` block
+-- message: Inside one the call `f n` counts as recursive, and it does not get smaller as the block's recursion needs
+-- message: declare `k` after the block
+-- code: match-not-structural k
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- The functions of a block recurse on one data type, or on types of one `mutual` block (matches §11.9.3, 1). `k` recurses on a `List` and `f`, `g` on ℕ, and `k` calls `f`: that call joins `k`
+-- to the block, and it does not get smaller in the recursion that the block shares (`n` is a part of a `List`, and the block recurses on ℕ), so it is refused, at `k`, before the types are
+-- compared. What to write here: `k` after the block. Without that call no call joins `k`, the block is cut apart, and each part is admitted on its own
+-- (accept/clauses/AMutualBlockWhoseFunctionsNoCallJoinsIsCutApart).
+-- twin: accept/clauses/EachFunctionOfABlockRecursesOnOneOfItsArgumentsTwin.antt; its `k-u`; broken: `k-u` stands in the block
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
+
+data List : Type 0 where
+  nil  : List
+  cons : ℕ → List → List
+
+abbrev mutual
+  f : ℕ → ℕ
+  f zero    = zero
+  f (suc n) = g n
+  g : ℕ → ℕ
+  g zero    = zero
+  g (suc n) = f n
+  k : List → ℕ
+  k nil        = zero
+  k (cons n l) = f n

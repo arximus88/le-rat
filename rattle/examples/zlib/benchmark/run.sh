@@ -13,7 +13,7 @@ mkdir -p "$work"/{downloads,programs,results}
 for variant in lean-zip faster assembly; do
   if [ -n "${PROGRAMS:-}" ]; then
     install "$PROGRAMS/rattle-$variant" "$work/programs"
-  else
+  elif [ ! -f "$work/build.sh.done" ] || [ ! -x "$work/programs/rattle-$variant" ]; then
     (cd "$here" && bazel build --define=variant=$variant //examples/zlib/benchmark/drivers/rattle:driver)
     install "$here/../../../bazel-bin/examples/zlib/benchmark/drivers/rattle/driver" "$work/programs/rattle-$variant"
   fi

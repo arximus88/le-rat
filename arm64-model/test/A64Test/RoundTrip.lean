@@ -47,4 +47,21 @@ theorem blRoundTrip : decode (encode (.bl 0x2000000)) = some (.bl 0x2000000) := 
 theorem retRoundTrip : decode (encode (.ret 0)) = some (.ret 0) := by decide
 theorem retRoundTrip30 : decode (encode (.ret 30)) = some (.ret 30) := by decide
 
+theorem addsImmRoundTrip : decode (encode (.addsImm 31 30 4095)) = some (.addsImm 31 30 4095) :=
+  by decide
+theorem subsImmRoundTrip : decode (encode (.subsImm 0 31 0)) = some (.subsImm 0 31 0) := by decide
+theorem addsRegRoundTrip : decode (encode (.addsReg 31 30 29 63)) = some (.addsReg 31 30 29 63) :=
+  by decide
+theorem subsRegRoundTrip : decode (encode (.subsReg 1 2 3 0)) = some (.subsReg 1 2 3 0) := by decide
+theorem andRegRoundTrip : decode (encode (.andReg 31 30 29 63)) = some (.andReg 31 30 29 63) :=
+  by decide
+theorem orrRegRoundTrip : decode (encode (.orrReg 0 31 0 0)) = some (.orrReg 0 31 0 0) := by decide
+theorem eorRegRoundTrip : decode (encode (.eorReg 7 8 9 1)) = some (.eorReg 7 8 9 1) := by decide
+theorem andsRegRoundTrip : decode (encode (.andsReg 31 0 31 32)) = some (.andsReg 31 0 31 32) :=
+  by decide
+theorem bCondRoundTrip : decode (encode (.bCond 13 0x7FFFF)) = some (.bCond 13 0x7FFFF) := by decide
+theorem bCondRoundTrip0 : decode (encode (.bCond 0 0)) = some (.bCond 0 0) := by decide
+theorem cbzRoundTrip : decode (encode (.cbz 31 0x40000)) = some (.cbz 31 0x40000) := by decide
+theorem cbnzRoundTrip : decode (encode (.cbnz 30 0x3FFFF)) = some (.cbnz 30 0x3FFFF) := by decide
+
 end A64Test

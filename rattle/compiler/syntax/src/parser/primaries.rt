@@ -272,8 +272,13 @@ pub(super) fn array_rest(parser: &mut Parser<'_>, start: Mark)
 fn hinted_closure(parser: &mut Parser<'_>, structs: bool)
     ensures { Begins (hinted_closure structs) (rank 0) parser.old parser.new }
 {
-    skip_hints(parser, true);
-    if parser.at(Or) || parser.at(OrOr) || parser.at(Move) {
+    skip_hints(parser, true, false);
+    if parser.at(Async) && closure_is_second(parser) {
+        let start = parser.mark();
+        parser.skip();
+        parser.later(&[Task::Close(start, Form::AsyncClosure)]);
+        closure(parser, structs);
+    } else if parser.at(Or) || parser.at(OrOr) || parser.at(Move) {
         closure(parser, structs);
     } else {
         parser.fail(Error::ExpectedExpression);

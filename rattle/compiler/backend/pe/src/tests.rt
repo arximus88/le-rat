@@ -1,0 +1,518 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Each test writes an image and reads fields back at the offsets that the PE specification gives, with
+//! readers of its own: nothing here calls the writer's helpers.
+
+use crate::mapped::{self, FLAGS_CODE, FLAGS_CONSTANTS, FLAGS_VARIABLES};
+use crate::{import_bytes, seal, write, Dll, Layout, Part, Section};
+use std::hash::{FoldHasher, Hasher};
+
+fn u16_at(file: &[u8], at: usize) -> u64 {
+    file[at] as u64 | (file[at + 1] as u64) << 8
+}
+
+fn u32_at(file: &[u8], at: usize) -> u64 {
+    u16_at(file, at) | u16_at(file, at + 2) << 16
+}
+
+fn u64_at(file: &[u8], at: usize) -> u64 {
+    u32_at(file, at) | u32_at(file, at + 4) << 32
+}
+
+const FUNCTIONS: [&str; 3] = ["GetStdHandle", "WriteFile", "ExitProcess"];
+const OTHER: [&str; 1] = ["puts"];
+
+/// A program with two DLLs, a variable and zeros after it, and two places to relocate.
+fn sample() -> (Vec<u8>, Layout) {
+    let imports = [Dll { name: "kernel32.dll", functions: &FUNCTIONS }, Dll { name: "msvcrt.dll", functions: &OTHER }];
+    let layout = Layout::new(0x123, 0x2c, import_bytes(&imports), 0x18, 0x30);
+    let (text, rodata, data) = (vec![0x90u8; 0x123], vec![7u8; 0x2c], vec![9u8; 0x18]);
+    let places = [layout.rva(Part::Rodata) + 8, layout.rva(Part::Data)];
+    (write(&layout, &imports, 5, &text, &rodata, &data, &places), layout)
+}
+
+/// The offset of the optional header, from the signature's position that `e_lfanew` gives.
+fn optional(file: &[u8]) -> usize {
+    u32_at(file, 0x3c) as usize + 4 + 20
+}
+
+#[test]
+fn dos_header_and_signature() {
+    let (file, _) = sample();
+    assert!(file[0] == b'M' && file[1] == b'Z');
+    let signature = u32_at(&file, 0x3c) as usize;
+    assert!(signature % 8 == 0);
+    assert!(file[signature] == b'P' && file[signature + 1] == b'E');
+    assert!(file[signature + 2] == 0 && file[signature + 3] == 0);
+}
+
+#[test]
+fn coff_header() {
+    let (file, _) = sample();
+    let at = u32_at(&file, 0x3c) as usize + 4;
+    assert!(u16_at(&file, at) == 0x8664); // Machine: AMD64
+    assert!(u16_at(&file, at + 2) == 5); // NumberOfSections
+    assert!(u32_at(&file, at + 4) == 0); // TimeDateStamp
+    assert!(u32_at(&file, at + 8) == 0 && u32_at(&file, at + 12) == 0); // no symbols
+    assert!(u16_at(&file, at + 16) == 240); // SizeOfOptionalHeader
+    assert!(u16_at(&file, at + 18) == 0x22); // EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE
+}
+
+#[test]
+fn optional_header_fields() {
+    let (file, layout) = sample();
+    let o = optional(&file);
+    assert!(u16_at(&file, o) == 0x20b);
+    assert!(u32_at(&file, o + 4) == 0x200); // SizeOfCode: .text, padded
+    assert!(u32_at(&file, o + 8) == 0x200 * 4); // SizeOfInitializedData: rdata, idata, data, reloc
+    assert!(u32_at(&file, o + 12) == 0x30); // SizeOfUninitializedData
+    assert!(u32_at(&file, o + 16) == layout.rva(Part::Text) + 5); // AddressOfEntryPoint
+    assert!(u32_at(&file, o + 20) == layout.rva(Part::Text)); // BaseOfCode
+    assert!(u64_at(&file, o + 24) == 0x1_4000_0000); // ImageBase
+    assert!(u32_at(&file, o + 32) == 4096 && u32_at(&file, o + 36) == 512);
+    assert!(u16_at(&file, o + 40) == 6 && u16_at(&file, o + 48) == 6); // OS and subsystem version
+    assert!(u32_at(&file, o + 52) == 0); // Win32VersionValue
+    assert!(u32_at(&file, o + 56) == 0x6000); // the headers and five sections, a page each
+    assert!(layout.with_relocations(24).image_size() == 0x6000);
+    assert!(u32_at(&file, o + 60) == 0x400); // SizeOfHeaders
+    assert!(u32_at(&file, o + 64) == 0); // CheckSum
+    assert!(u16_at(&file, o + 68) == 3); // Subsystem: console
+    assert!(u16_at(&file, o + 70) == 0x160); // HIGH_ENTROPY_VA | DYNAMIC_BASE | NX_COMPAT
+    assert!(u64_at(&file, o + 72) == 0x10_0000 && u64_at(&file, o + 80) == 0x1000);
+    assert!(u64_at(&file, o + 88) == 0x10_0000 && u64_at(&file, o + 96) == 0x1000);
+    assert!(u32_at(&file, o + 104) == 0 && u32_at(&file, o + 108) == 16);
+}
+
+/// Section `index` begins at the table that follows the optional header.
+fn section(file: &[u8], index: usize) -> usize {
+    optional(file) + 240 + 40 * index
+}
+
+#[test]
+fn section_table() {
+    let (file, layout) = sample();
+    let names: [&[u8]; 5] = [b".text", b".rdata", b".idata", b".data", b".reloc"];
+    let parts = [Part::Text, Part::Rodata, Part::Imports, Part::Data, Part::Relocations];
+    let flags: [u64; 5] = [0x6000_0020, 0x4000_0040, 0x4000_0040, 0xc000_0040, 0x4200_0040];
+    let mut index = 0;
+    let mut offset = 0x400;
+    while index < 5 {
+        let at = section(&file, index);
+        let mut k = 0;
+        while k < 8 {
+            assert!(file[at + k] == if k < names[index].len() { names[index][k] } else { 0 });
+            k += 1;
+        }
+        assert!(u32_at(&file, at + 12) == 0x1000 * (index as u64 + 1)); // VirtualAddress: one page each
+        assert!(u32_at(&file, at + 12) == layout.rva(parts[index]));
+        assert!(u32_at(&file, at + 16) == 0x200); // SizeOfRawData
+        assert!(u32_at(&file, at + 20) == offset); // PointerToRawData
+        // no relocs, no lines
+        assert!(u32_at(&file, at + 24) == 0 && u32_at(&file, at + 28) == 0 && u32_at(&file, at + 32) == 0);
+        assert!(u32_at(&file, at + 36) == flags[index]);
+        offset += 0x200;
+        index += 1;
+    }
+    assert!(u32_at(&file, section(&file, 0) + 8) == 0x123); // VirtualSize of .text
+    assert!(u32_at(&file, section(&file, 3) + 8) == 0x18 + 0x30); // .data has the zeros too
+    assert!(file.len() == 0x400 + 5 * 0x200);
+}
+
+#[test]
+fn imports_by_name() {
+    let (file, layout) = sample();
+    let o = optional(&file);
+    let imports = [Dll { name: "kernel32.dll", functions: &FUNCTIONS }, Dll { name: "msvcrt.dll", functions: &OTHER }];
+    let idata = layout.rva(Part::Imports) as usize;
+    let base = 0x400 + 2 * 0x200; // the file offset of .idata, which is the third section
+    let to_file = |rva: u64| rva as usize - idata + base;
+    assert!(u32_at(&file, o + 112 + 8) == idata as u64); // data directory 1
+    assert!(u32_at(&file, o + 112 + 8 + 4) == 60); // two DLLs and the terminator
+    let mut dll = 0;
+    let mut slot = 0;
+    while dll < 2 {
+        let entry = base + 20 * dll;
+        let lookup = to_file(u32_at(&file, entry));
+        assert!(u32_at(&file, entry + 4) == 0 && u32_at(&file, entry + 8) == 0);
+        let name = to_file(u32_at(&file, entry + 12));
+        let address = to_file(u32_at(&file, entry + 16));
+        let want = imports[dll].name.as_bytes();
+        let mut k = 0;
+        while k < want.len() {
+            assert!(file[name + k] == want[k]);
+            k += 1;
+        }
+        assert!(file[name + want.len()] == 0);
+        let mut function = 0;
+        while function < imports[dll].functions.len() {
+            let thunk = u64_at(&file, lookup + 8 * function);
+            assert!(thunk == u64_at(&file, address + 8 * function)); // the IAT starts as a copy
+            assert!(thunk >> 63 == 0); // by name
+            let hint = to_file(thunk);
+            assert!(thunk % 2 == 0 && u16_at(&file, hint) == 0);
+            let want = imports[dll].functions[function].as_bytes();
+            let mut k = 0;
+            while k < want.len() {
+                assert!(file[hint + 2 + k] == want[k]);
+                k += 1;
+            }
+            assert!(file[hint + 2 + want.len()] == 0);
+            assert!(layout.import(&imports, dll, function) == (address + 8 * function - base) as u64 + idata as u64);
+            function += 1;
+            slot += 1;
+        }
+        assert!(u64_at(&file, lookup + 8 * function) == 0 && u64_at(&file, address + 8 * function) == 0);
+        dll += 1;
+    }
+    assert!(slot == 4);
+    assert!(u32_at(&file, base + 40) == 0 && u32_at(&file, base + 52) == 0); // the null entry
+    // The IAT directory covers the address tables of both DLLs: (3 + 1 + 1 + 1) entries of 8 bytes.
+    assert!(u32_at(&file, o + 112 + 12 * 8 + 4) == 6 * 8);
+    assert!(u32_at(&file, o + 112 + 12 * 8) == u32_at(&file, base + 16));
+}
+
+#[test]
+fn relocation_blocks() {
+    let (file, layout) = sample();
+    let o = optional(&file);
+    let reloc = 0x400 + 4 * 0x200;
+    assert!(u32_at(&file, o + 112 + 5 * 8) == layout.with_relocations(1).rva(Part::Relocations));
+    assert!(u32_at(&file, o + 112 + 5 * 8 + 4) == 24); // two blocks of 12 bytes
+    // Block one: the page of .rdata, one place at offset 8, and one padding entry.
+    assert!(u32_at(&file, reloc) == 0x2000 && u32_at(&file, reloc + 4) == 12);
+    assert!(u16_at(&file, reloc + 8) == (10 << 12 | 8) && u16_at(&file, reloc + 10) == 0);
+    // Block two: the page of .data.
+    assert!(u32_at(&file, reloc + 12) == 0x4000 && u32_at(&file, reloc + 16) == 12);
+    assert!(u16_at(&file, reloc + 20) == (10 << 12) && u16_at(&file, reloc + 22) == 0);
+}
+
+#[test]
+fn relocation_blocks_of_one_page() {
+    let layout = Layout::new(16, 0x40, 0, 0, 0);
+    let places = [layout.rva(Part::Rodata), layout.rva(Part::Rodata) + 8, layout.rva(Part::Rodata) + 0x38];
+    let file = write(&layout, &[], 0, &[0xc3u8; 16], &[0u8; 0x40], &[], &places);
+    let reloc = 0x200 + 2 * 0x200; // three sections fit in 0x200 bytes of headers, and two come first
+    assert!(u32_at(&file, reloc) == 0x2000);
+    assert!(u32_at(&file, reloc + 4) == 8 + 4 * 2); // three entries and a pad
+    assert!(u16_at(&file, reloc + 8) == (10 << 12) && u16_at(&file, reloc + 10) == (10 << 12 | 8));
+    assert!(u16_at(&file, reloc + 12) == (10 << 12 | 0x38) && u16_at(&file, reloc + 14) == 0);
+    assert!(file.len() == reloc + 0x200);
+}
+
+#[test]
+fn nothing_to_import_or_relocate() {
+    let layout = Layout::new(16, 0, 0, 0, 0);
+    let file = write(&layout, &[], 0, &[0xc3u8; 16], &[], &[], &[]);
+    let o = optional(&file);
+    // `.text`, and `.rdata` with nothing in it but the debug directory
+    assert!(u16_at(&file, u32_at(&file, 0x3c) as usize + 4 + 2) == 2);
+    assert!(u32_at(&file, o + 60) == 0x200 && u32_at(&file, o + 56) == 0x3000);
+    let mut i = 0;
+    while i < 16 {
+        if i != 6 {
+            // only the debug directory (6) is there: the build id is in every image
+            assert!(u32_at(&file, o + 112 + 8 * i) == 0 && u32_at(&file, o + 112 + 8 * i + 4) == 0);
+        }
+        i += 1;
+    }
+    assert!(u32_at(&file, o + 112 + 6 * 8) == 0x2000 && u32_at(&file, o + 112 + 6 * 8 + 4) == 28);
+    assert!(file.len() == 0x200 + 0x200 + 0x200);
+}
+
+#[test]
+fn same_input_same_bytes() {
+    let (first, _) = sample();
+    let (second, _) = sample();
+    assert!(first.len() == second.len());
+    let mut i = 0;
+    while i < first.len() {
+        assert!(first[i] == second[i]);
+        i += 1;
+    }
+}
+
+#[test]
+fn contents_are_where_the_table_says() {
+    let (file, _) = sample();
+    assert!(file[0x400 + 5] == 0x90 && file[0x400 + 0x122] == 0x90 && file[0x400 + 0x123] == 0); // .text, then padding
+    assert!(file[0x600] == 7 && file[0x600 + 0x2b] == 7 && file[0x600 + 0x2c] == 0);
+    assert!(file[0xa00] == 9 && file[0xa00 + 0x17] == 9 && file[0xa00 + 0x18] == 0);
+}
+
+// The build id: the debug directory's entry of type 16 (`IMAGE_DEBUG_TYPE_REPRO`), and the hash in its data.
+
+/// The hash of `file` with the 32 bytes at `at` as zeros, one `FoldHasher` for each of four words, as the module's
+/// documentation says: the word's number, then all the bytes.
+fn expected_hash(file: &[u8], at: usize) -> Vec<u8> {
+    let mut zeroed = file.to_vec();
+    let mut i = 0;
+    while i < 32 {
+        zeroed[at + i] = 0;
+        i += 1;
+    }
+    let mut id = Vec::new();
+    let mut word = 0u64;
+    while word < 4 {
+        let mut hasher = FoldHasher::default();
+        hasher.write_u64(word);
+        hasher.write(&zeroed);
+        id.extend_from_slice(&hasher.finish().to_le_bytes());
+        word += 1;
+    }
+    id
+}
+
+fn is_zero(bytes: &[u8]) -> bool {
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != 0 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The section that holds address `rva`, as (index of the section, where its bytes are in the file, its address): read
+/// from the section table, as a tool that reads the file does.
+fn holder(file: &[u8], rva: usize) -> (usize, usize, usize) {
+    let count = u16_at(file, u32_at(file, 0x3c) as usize + 6) as usize;
+    let mut index = 0;
+    while index < count {
+        let at = section(file, index);
+        let (address, raw_size) = (u32_at(file, at + 12) as usize, u32_at(file, at + 16) as usize);
+        if address <= rva && rva < address + raw_size {
+            return (index, u32_at(file, at + 20) as usize, address);
+        }
+        index += 1;
+    }
+    assert!(false);
+    (0, 0, 0)
+}
+
+/// Reads the debug directory of `file` (data directory 6) as a loader would, and checks every field of its one entry,
+/// which is in the section called `name`. Returns the place of the hash in the file.
+fn check_debug_directory(file: &[u8], name: &[u8]) -> usize {
+    let o = optional(file);
+    let (rva, size) = (u32_at(file, o + 112 + 6 * 8) as usize, u32_at(file, o + 112 + 6 * 8 + 4));
+    assert!(size == 28); // one entry
+    let (index, section_at, address) = holder(file, rva);
+    let header = section(file, index);
+    let mut k = 0;
+    while k < name.len() {
+        assert!(file[header + k] == name[k]); // in a section: `dumpbin` fails on a directory that is in none
+        k += 1;
+    }
+    assert!(holder(file, rva + 28 + 36 - 1).0 == index); // the data too
+    let at = section_at + (rva - address);
+    assert!(u32_at(file, at) == 0); // Characteristics: reserved
+    assert!(u32_at(file, at + 4) == 0); // TimeDateStamp
+    assert!(u16_at(file, at + 8) == 0 && u16_at(file, at + 10) == 0); // versions
+    assert!(u32_at(file, at + 12) == 16); // Type: IMAGE_DEBUG_TYPE_REPRO
+    assert!(u32_at(file, at + 16) == 4 + 32); // SizeOfData: the length, and the hash
+    assert!(u32_at(file, at + 20) == (rva + 28) as u64); // AddressOfRawData: right after the entry
+    assert!(u32_at(file, at + 24) == (at + 28) as u64); // PointerToRawData: the same bytes, in the file
+    assert!(u32_at(file, at + 28) == 32); // the hash's length
+    at + 32
+}
+
+#[test]
+fn debug_directory_has_one_repro_entry() {
+    let (file, layout) = sample();
+    let hash_at = check_debug_directory(&file, b".rdata");
+    assert!(!is_zero(&file[hash_at..hash_at + 32]));
+    // after the constants (0x2c bytes), in the `.rdata` section
+    assert!(u32_at(&file, optional(&file) + 112 + 6 * 8) == layout.rva(Part::Rodata) + 0x2c);
+}
+
+#[test]
+fn build_id_is_the_hash_of_the_file_with_its_own_bytes_zero() {
+    let (file, _) = sample();
+    let hash_at = check_debug_directory(&file, b".rdata");
+    let want = expected_hash(&file, hash_at);
+    let mut i = 0;
+    while i < 32 {
+        assert!(file[hash_at + i] == want[i]);
+        i += 1;
+    }
+}
+
+#[test]
+fn build_id_is_the_same_for_the_same_input_and_changes_with_any_byte() {
+    let (first, _) = sample();
+    let (second, _) = sample();
+    let hash_at = check_debug_directory(&first, b".rdata");
+    let mut i = 0;
+    while i < 32 {
+        assert!(first[hash_at + i] == second[hash_at + i]);
+        i += 1;
+    }
+    // One byte of the code, one of the last section, and one of the headers (the entry point): each changes all four
+    // words.
+    let places = [0x400 + 7, first.len() - 1, optional(&first) + 16];
+    let mut k = 0;
+    while k < 3 {
+        let mut other = first.clone();
+        other[places[k]] ^= 1;
+        seal(&mut other);
+        let mut word = 0;
+        while word < 4 {
+            let mut differ = false;
+            i = 0;
+            while i < 8 {
+                differ = differ || first[hash_at + 8 * word + i] != other[hash_at + 8 * word + i];
+                i += 1;
+            }
+            assert!(differ);
+            word += 1;
+        }
+        k += 1;
+    }
+}
+
+#[test]
+fn sealing_twice_changes_nothing() {
+    let (mut file, _) = sample();
+    let before = file.clone();
+    seal(&mut file);
+    assert!(file == before);
+}
+
+#[test]
+fn a_program_without_data_or_imports_has_a_build_id_too() {
+    let layout = Layout::new(16, 0, 0, 0, 0);
+    let file = write(&layout, &[], 0, &[0xc3u8; 16], &[], &[], &[]);
+    let hash_at = check_debug_directory(&file, b".rdata");
+    assert!(!is_zero(&file[hash_at..hash_at + 32]));
+}
+
+// The image whose file is its memory (`mapped`), as the linker writes it for Windows.
+
+const PAGE: u64 = 4096;
+
+/// Four sections as the linker lays them out, then the import tables after the last. Returns the headers and the
+/// tables.
+fn mapped_sample() -> (Vec<u8>, Vec<u8>, u64, u64) {
+    let imports = [Dll { name: "kernel32.dll", functions: &FUNCTIONS }];
+    let tables_at = 0x10_0000;
+    let (tables, relocations) = mapped::tables(&imports, tables_at);
+    let sections = [
+        Section { name: *b".ptrs\0\0\0", rva: 0x1000, memory: 0x18, offset: 0x1000, raw: 0x1000, flags: FLAGS_CONSTANTS },
+        Section { name: *b".text\0\0\0", rva: 0x2000, memory: 0x123, offset: 0x2000, raw: 0x1000, flags: FLAGS_CODE },
+        Section { name: *b".data\0\0\0", rva: 0x3000, memory: tables_at - 0x3000, offset: 0x3000, raw: 0x1000, flags: FLAGS_VARIABLES },
+        Section { name: *b".idata\0\0", rva: tables_at, memory: tables.len() as u64, offset: 0x4000, raw: tables.len() as u64, flags: FLAGS_CONSTANTS },
+    ];
+    let headers = mapped::write_headers(&sections, 0x2010, tables_at + tables.len() as u64, &imports, tables_at, relocations);
+    (headers, tables, tables_at, relocations)
+}
+
+#[test]
+fn mapped_headers_are_one_page_with_equal_alignments() {
+    let (file, _, tables_at, _) = mapped_sample();
+    assert!(file.len() as u64 == PAGE);
+    let at = optional(&file);
+    assert!(u16_at(&file, at) == 0x20b);
+    assert!(u32_at(&file, at + 16) == 0x2010); // AddressOfEntryPoint
+    assert!(u32_at(&file, at + 32) == PAGE && u32_at(&file, at + 36) == PAGE); // SectionAlignment, FileAlignment
+    assert!(u32_at(&file, at + 56) == tables_at + 0x1000); // SizeOfImage
+    assert!(u32_at(&file, at + 60) == PAGE); // SizeOfHeaders
+}
+
+#[test]
+fn mapped_stack_is_committed_except_for_the_guard_pages() {
+    let (file, _, _, _) = mapped_sample();
+    let at = optional(&file);
+    let (reserve, commit) = (u64_at(&file, at + 72), u64_at(&file, at + 80));
+    assert!(reserve == 8 * 1024 * 1024);
+    assert!(commit == reserve - 2 * PAGE);
+}
+
+#[test]
+fn mapped_sections_are_in_order_without_overlap() {
+    let (file, _, _, _) = mapped_sample();
+    let table = optional(&file) + 240;
+    let mut end = PAGE;
+    let mut index = 0;
+    while index < 4 {
+        let at = table + index * 40;
+        let (memory, rva, raw, offset) = (u32_at(&file, at + 8), u32_at(&file, at + 12), u32_at(&file, at + 16), u32_at(&file, at + 20));
+        assert!(rva % PAGE == 0 && offset % PAGE == 0);
+        assert!(rva >= end);
+        end = rva + (memory + PAGE - 1) / PAGE * PAGE;
+        index += 1;
+    }
+}
+
+#[test]
+fn mapped_address_table_starts_as_a_copy_of_the_lookup_table() {
+    let (file, tables, tables_at, _) = mapped_sample();
+    let directories = optional(&file) + 112;
+    let imports = (u32_at(&file, directories + 8), u32_at(&file, directories + 12));
+    let iat = (u32_at(&file, directories + 12 * 8), u32_at(&file, directories + 12 * 8 + 4));
+    assert!(iat.0 == tables_at && iat.1 == 4 * 8);
+    assert!(imports.0 == tables_at + iat.1 && imports.1 == 40);
+    let descriptor = (imports.0 - tables_at) as usize;
+    let (lookup, name, address) = (u32_at(&tables, descriptor), u32_at(&tables, descriptor + 12), u32_at(&tables, descriptor + 16));
+    assert!(address == tables_at);
+    let (lookup, address) = ((lookup - tables_at) as usize, (address - tables_at) as usize);
+    let mut index = 0;
+    while index < 4 {
+        assert!(u64_at(&tables, lookup + index * 8) == u64_at(&tables, address + index * 8));
+        index += 1;
+    }
+    assert!(u64_at(&tables, address + 3 * 8) == 0);
+    // The first entry names `GetStdHandle`, after a hint of 0.
+    let entry = (u64_at(&tables, lookup) - tables_at) as usize;
+    assert!(u16_at(&tables, entry) == 0 && &tables[entry + 2..entry + 14] == b"GetStdHandle");
+    let dll = (name - tables_at) as usize;
+    assert!(&tables[dll..dll + 13] == b"kernel32.dll\0");
+}
+
+#[test]
+fn mapped_relocation_table_has_one_entry_that_the_loader_skips() {
+    let (file, tables, tables_at, relocations) = mapped_sample();
+    let directories = optional(&file) + 112;
+    assert!(u32_at(&file, directories + 5 * 8) == tables_at + relocations && u32_at(&file, directories + 5 * 8 + 4) == 12);
+    let at = relocations as usize;
+    assert!(u32_at(&tables, at) == 0 && u32_at(&tables, at + 4) == 12 && u16_at(&tables, at + 8) >> 12 == 0);
+    assert!(tables.len() as u64 % PAGE == 0);
+}
+
+#[test]
+fn mapped_tables_hold_the_debug_directory_and_seal_gives_it_the_hash() {
+    let (headers, tables, tables_at, relocations) = mapped_sample();
+    let directory = optional(&headers) + 112 + 6 * 8;
+    assert!(u32_at(&headers, directory) == tables_at + mapped::debug_directory(relocations));
+    assert!(u32_at(&headers, directory + 4) == 28);
+    // The whole file: the headers, the sections' pages (here: ones that differ), and the tables, at the file offset the
+    // section table gives (0x4000), which is not their address.
+    let mut file = headers.clone();
+    file.extend_from_slice(&[0x5au8; 0x3000]);
+    file.extend_from_slice(&tables);
+    let before = file.clone();
+    seal(&mut file);
+    let hash_at = check_debug_directory(&file, b".idata");
+    assert!(hash_at == 0x4000 + mapped::debug_directory(relocations) as usize + 32);
+    assert!(!is_zero(&file[hash_at..hash_at + 32]));
+    let want = expected_hash(&file, hash_at);
+    let mut i = 0;
+    while i < 32 {
+        assert!(file[hash_at + i] == want[i]);
+        i += 1;
+    }
+    // Only the pointer and the hash were filled in.
+    i = 0;
+    while i < file.len() {
+        let (pointer, hash) = (0x4000 + mapped::debug_directory(relocations) as usize + 24, hash_at);
+        if !(i >= pointer && i < pointer + 4) && !(i >= hash && i < hash + 32) {
+            assert!(file[i] == before[i]);
+        }
+        i += 1;
+    }
+    // Another body, another id.
+    let mut other = file.clone();
+    other[0x1234] ^= 1;
+    seal(&mut other);
+    assert!(other[hash_at..hash_at + 32] != file[hash_at..hash_at + 32]);
+}

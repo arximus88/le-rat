@@ -6,8 +6,8 @@
 //! The properties it keeps, tested in `tests.rs`: a note shows on the page
 //! exactly as typed, escaped, so a note can never add markup or script; the
 //! API accepts only `{"text": "..."}` with 1 to `MAX_NOTE` characters and
-//! answers 400 otherwise; the list never grows past `MAX_NOTES`, the oldest
-//! note is dropped first.
+//! no U+0000 (which no page can show), and answers 400 otherwise; the list
+//! never grows past `MAX_NOTES`, the oldest note is dropped first.
 
 use http::response::Response;
 use http::router::Router;
@@ -84,6 +84,10 @@ fn read_note(body: &[u8]) -> Result<String, &'static str> {
     let [(key, Value::String(note))] = entries.as_slice() else { return Err("send {\"text\": \"...\"}") };
     if key != "text" {
         return Err("send {\"text\": \"...\"}");
+    }
+    // No page can show U+0000: a parser drops it (see `ui::render`).
+    if note.contains('\0') {
+        return Err("the note has a NUL character");
     }
     match note.chars().count() {
         0 => Err("the note is empty"),

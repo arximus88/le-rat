@@ -1,0 +1,43 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `getrandom` with `ProcessPrng` from `bcryptprimitives.dll` (page `win32/seccng/processprng`: "retrieves a specified
+//! number of random bytes from the user-mode per-processor random number generator"; "always returns TRUE"; Windows 8
+//! or later). It has no error to read and no size limit that the page names, so a call fills the whole buffer: Linux's
+//! `getrandom` may give fewer bytes, and `std` accepts either. Go, Rust and the `getrandom` crate use this function for
+//! the same reason.
+//!
+//! Linux's flags: `GRND_NONBLOCK` (1), `GRND_RANDOM` (2) and `GRND_INSECURE` (4). Windows has one generator that never
+//! blocks after the machine has started, so the first two change nothing here. Any other bit, or `GRND_RANDOM` with
+//! `GRND_INSECURE`, is `EINVAL`, as on Linux.
+
+use crate::os::windows::error::{EIO, EINVAL};
+use crate::os::windows::bcryptprimitives::ProcessPrng;
+
+const GRND_NONBLOCK: u32 = 1;
+const GRND_RANDOM: u32 = 2;
+const GRND_INSECURE: u32 = 4;
+
+/// `getrandom(buffer, size, flags)`: the number of bytes written (always `size`), or minus an errno.
+#[partial]
+#[unconfined]
+pub unsafe fn getrandom(buffer: *mut u8, size: usize, flags: u32) -> isize {
+    if flags & !(GRND_NONBLOCK | GRND_RANDOM | GRND_INSECURE) != 0 {
+        return -(EINVAL as isize);
+    }
+    if flags & GRND_RANDOM != 0 && flags & GRND_INSECURE != 0 {
+        return -(EINVAL as isize);
+    }
+    if size == 0 {
+        return 0;
+    }
+    if size > isize::MAX as usize {
+        return -(EINVAL as isize);
+    }
+    let ok = unsafe { ProcessPrng(buffer, size) };
+    if ok == 0 {
+        // The page says that this cannot happen. If it did, no byte can be trusted.
+        return -(EIO as isize);
+    }
+    size as isize
+}

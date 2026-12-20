@@ -1,0 +1,167 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `nanosleep`, the one call of `threads` that `std` makes. Threads, pages and waiting are the compiler runtime's
+//! (`rattle/compiler/backend/runtime`), and `std` never calls `gettid` or `clock_nanosleep`: those two stay at `-38`.
+//!
+//! What Linux's `nanosleep(request, remaining)` gives, and what this gives in its place:
+//!
+//! - `request` is a `timespec`: seconds (an `i64`), then nanoseconds. A negative second count or 1,000,000,000
+//!   nanoseconds or more is `EINVAL`, as on Linux.
+//! - A sleep is never short: the request is rounded up to whole ticks of 100 ns (`pure::ticks_of`), and the wait ends
+//!   only when `QueryPerformanceCounter` has reached the count that was taken before the timer was set (Microsoft's
+//!   pages promise nothing about a timer that fires early). Without a readable counter the wait is the timer alone, or
+//!   `Sleep` with 16 ms to spare. It may be late by the scheduler's delay.
+//! - Nothing interrupts a sleep, because there are no signals and the wait is not alertable. So `EINTR` is never
+//!   answered, and `remaining` (which may be null) is only written when the call answers 0, with zero seconds and zero
+//!   nanoseconds. Linux leaves it alone then, and `std` ignores it.
+//! - While the computer sleeps, the timer's time stands still (a relative waitable timer on Windows 8 and later, like
+//!   `CLOCK_MONOTONIC`, which `nanosleep` uses) but the counter's goes on. The wait ends when both say that the time has
+//!   passed, so across a suspend it is at least as long as the timer's, and the counter's time may be what ends it.
+//!
+//! The time is a high resolution waitable timer. `Sleep` is only as exact as the clock tick (win32/api/synchapi/
+//! nf-synchapi-sleep: "If dwMilliseconds is less than the resolution of the system clock, the thread may sleep for
+//! less than the specified length of time", and one to two ticks for a little more than one), and `std::thread::sleep`
+//! is supposed to wait at least as long as it is told. win32/api/synchapi/nf-synchapi-createwaitabletimerexw:
+//! `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION` is "supported in Windows 10, version 1803, and later" and is for "time-critical
+//! situations when short expiration delays on the order of a few milliseconds are unacceptable". Older systems refuse
+//! the flag (the call answers NULL). A timer without the flag is no better than `Sleep`: it can fire early (the test
+//! saw 0.95 ms for a request of 1 ms), so those systems take the `Sleep` path below. win32/api/synchapi/
+//! nf-synchapi-setwaitabletimerex: a negative due time is relative, in 100 ns units. The page does not say that the
+//! `WakeContext` may be NULL; the SDK's own `SetWaitableTimer` passes NULL there, and so do we (tested on Windows
+//! Server 2025). win32/api/synchapi/nf-synchapi-waitforsingleobject: a wait on a timer returns `WAIT_OBJECT_0` when it
+//! is signaled; `WAIT_FAILED` is `0xFFFFFFFF`, and the call is not alertable, so no APC runs inside it.
+//!
+//! If no high resolution timer can be made (an older Windows, or the process has no handles left), the wait is
+//! `Sleep`, which may end early, so it is repeated until the counter shows that the time has passed. That is late by
+//! at most about a clock tick.
+
+mod pure;
+
+use crate::os::windows::consts::{CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, INFINITE, TIMER_ALL_ACCESS, WAIT_OBJECT_0};
+use crate::os::windows::error::{EINVAL, EIO, fail};
+use crate::os::windows::kernel32::{
+    CloseHandle, CreateWaitableTimerExW, QueryPerformanceCounter, QueryPerformanceFrequency, SetWaitableTimerEx, Sleep,
+    WaitForSingleObject,
+};
+use pure::{counts_of, due_time, milliseconds_of, sleep_step, ticks_of};
+
+/// What `WaitForSingleObject` answers when it fails.
+const WAIT_FAILED: u32 = 0xFFFF_FFFF;
+
+/// Reads 8 bytes as a little-endian word. The caller owes 8 readable bytes at `bytes`.
+unsafe fn word(bytes: *const u8) -> u64 {
+    let mut value = 0u64;
+    let mut index = 0;
+    while index < 8 {
+        // A byte shifted by 0 to 56 bits fits in a `u64`.
+        value |= (unsafe { *bytes.add(index) } as u64) << (8 * index);
+        index += 1;
+    }
+    value
+}
+
+/// Writes 16 zero bytes. The caller owes that `remaining` is null or has 16 writable bytes.
+unsafe fn zero_remaining(remaining: *mut u8) {
+    if !remaining.is_null() {
+        let mut index = 0;
+        while index < 16 {
+            unsafe { *remaining.add(index) = 0 };
+            index += 1;
+        }
+    }
+}
+
+/// The counter's frequency and the count at which `ticks` of 100 ns will have passed, or a frequency of 0 when the
+/// counter cannot be read.
+fn deadline_of(ticks: u64) -> (u64, u64) {
+    let mut frequency = 0i64;
+    let mut start = 0i64;
+    let counted = unsafe { QueryPerformanceFrequency(&mut frequency as *mut i64) } != 0
+        && unsafe { QueryPerformanceCounter(&mut start as *mut i64) } != 0
+        && frequency > 0
+        && start >= 0;
+    if !counted {
+        return (0, 0);
+    }
+    // Both are positive here, so the casts keep the values.
+    (frequency as u64, (start as u64).saturating_add(counts_of(ticks, frequency as u64)))
+}
+
+/// Waits, with `Sleep`, until the counter has reached `deadline`. This is the whole wait when there is no timer, and
+/// it is what makes a wait after a timer never short. Returns at once when the time has passed.
+fn sleep_until(frequency: u64, deadline: u64) {
+    loop {
+        let mut now = 0i64;
+        if unsafe { QueryPerformanceCounter(&mut now as *mut i64) } == 0 || now < 0 || now as u64 >= deadline {
+            return;
+        }
+        // The counts still to go, as milliseconds, rounded up (at least 1).
+        let left = deadline - now as u64;
+        let milliseconds = (left / (frequency / 1000 + 1)) + 1;
+        Sleep(sleep_step(milliseconds));
+    }
+}
+
+/// Without a counter, one more tick of the clock (16 ms) than asked covers what `Sleep` may take off.
+fn sleep_blindly(ticks: u64) {
+    let mut left = milliseconds_of(ticks) + 16;
+    while left > 0 {
+        let step = sleep_step(left);
+        Sleep(step);
+        left -= step as u64;
+    }
+}
+
+/// `nanosleep(request, remaining)`: 0 after the whole time has passed, or minus an errno.
+#[partial]
+#[unconfined]
+pub unsafe fn nanosleep(request: *const u8, remaining: *mut u8) -> isize {
+    let asked = ticks_of(unsafe { word(request) }, unsafe { word(request.add(8)) });
+    if asked < 0 {
+        return -(EINVAL as isize);
+    }
+    // Not negative, so the cast keeps the value.
+    let ticks = asked as u64;
+    if ticks == 0 {
+        unsafe { zero_remaining(remaining) };
+        return 0;
+    }
+
+    // Taken before the timer is set, so that the wait is never short, whatever the timer does.
+    let (frequency, deadline) = deadline_of(ticks);
+    let null_bytes: *mut u8 = 0 as *mut u8;
+    let null_name: *const u16 = 0 as *const u16;
+    let timer = unsafe { CreateWaitableTimerExW(null_bytes, null_name, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS) };
+    if timer == 0 {
+        if frequency == 0 {
+            sleep_blindly(ticks);
+        } else {
+            sleep_until(frequency, deadline);
+        }
+        unsafe { zero_remaining(remaining) };
+        return 0;
+    }
+
+    let due: i64 = due_time(ticks);
+    let set = unsafe { SetWaitableTimerEx(timer, &due as *const i64, 0, 0, null_bytes, null_bytes, 0) };
+    if set == 0 {
+        let error = fail();
+        unsafe { CloseHandle(timer) };
+        return error;
+    }
+    let waited = unsafe { WaitForSingleObject(timer, INFINITE) };
+    let answer = if waited == WAIT_OBJECT_0 {
+        if frequency != 0 {
+            sleep_until(frequency, deadline);
+        }
+        unsafe { zero_remaining(remaining) };
+        0
+    } else if waited == WAIT_FAILED {
+        fail()
+    } else {
+        -(EIO as isize)
+    };
+    unsafe { CloseHandle(timer) };
+    answer
+}

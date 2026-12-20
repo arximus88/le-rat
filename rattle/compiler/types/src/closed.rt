@@ -103,7 +103,7 @@ impl Sort {
             Option | Result | Poll | Context | Overlap | Table | Local | RustBox => Sort::Data,
             Range | RangeFrom | RangeTo | RangeInclusive | RangeToInclusive | RangeFull =>
                 Sort::Data,
-            PhantomData | UnsafeCell | MaybeUninit | MaybeNan | NonNull | ExternFn => Sort::Data,
+            PhantomData | UnsafeCell | MaybeUninit | MaybeNan | NonNull | ExternFn | Win64Fn => Sort::Data,
             ManuallyDrop => Sort::Data,
             Simd | Letters => Sort::Data,
             SimdElement | SupportedLaneCount => Sort::Trait,
@@ -663,6 +663,7 @@ fn parameters_of_lang(lang: LangItem) -> Option<usize>
         | LangItem::BoxDyn
         | LangItem::PinBoxDyn
         | LangItem::ExternFn
+        | LangItem::Win64Fn
         | LangItem::PhantomData
         | LangItem::NonNull
         | LangItem::DropForMut => Some(1),

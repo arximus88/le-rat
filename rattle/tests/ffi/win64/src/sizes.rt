@@ -1,0 +1,494 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// Written by gen_sizes.py. In this folder, `python3 gen_sizes.py` writes it again.
+
+// Structs of each size from 1 to 24 bytes, by value, in both directions.
+
+pub fn run(failures: &mut u32) {
+    {
+        let mut s = B1 { b: [0; 1] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 1 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b1(s) != want { println!("Rattle: take_b of 1 bytes: wrong"); *failures += 1; }
+        let t = make_b1(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 1 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 1 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B2 { b: [0; 2] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 2 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b2(s) != want { println!("Rattle: take_b of 2 bytes: wrong"); *failures += 1; }
+        let t = make_b2(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 2 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 2 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B3 { b: [0; 3] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 3 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b3(s) != want { println!("Rattle: take_b of 3 bytes: wrong"); *failures += 1; }
+        let t = make_b3(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 3 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 3 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B4 { b: [0; 4] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 4 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b4(s) != want { println!("Rattle: take_b of 4 bytes: wrong"); *failures += 1; }
+        let t = make_b4(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 4 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 4 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B5 { b: [0; 5] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 5 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b5(s) != want { println!("Rattle: take_b of 5 bytes: wrong"); *failures += 1; }
+        let t = make_b5(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 5 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 5 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B6 { b: [0; 6] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 6 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b6(s) != want { println!("Rattle: take_b of 6 bytes: wrong"); *failures += 1; }
+        let t = make_b6(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 6 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 6 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B7 { b: [0; 7] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 7 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b7(s) != want { println!("Rattle: take_b of 7 bytes: wrong"); *failures += 1; }
+        let t = make_b7(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 7 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 7 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B8 { b: [0; 8] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 8 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b8(s) != want { println!("Rattle: take_b of 8 bytes: wrong"); *failures += 1; }
+        let t = make_b8(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 8 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 8 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B9 { b: [0; 9] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 9 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b9(s) != want { println!("Rattle: take_b of 9 bytes: wrong"); *failures += 1; }
+        let t = make_b9(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 9 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 9 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B10 { b: [0; 10] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 10 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b10(s) != want { println!("Rattle: take_b of 10 bytes: wrong"); *failures += 1; }
+        let t = make_b10(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 10 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 10 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B11 { b: [0; 11] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 11 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b11(s) != want { println!("Rattle: take_b of 11 bytes: wrong"); *failures += 1; }
+        let t = make_b11(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 11 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 11 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B12 { b: [0; 12] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 12 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b12(s) != want { println!("Rattle: take_b of 12 bytes: wrong"); *failures += 1; }
+        let t = make_b12(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 12 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 12 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B13 { b: [0; 13] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 13 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b13(s) != want { println!("Rattle: take_b of 13 bytes: wrong"); *failures += 1; }
+        let t = make_b13(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 13 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 13 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B14 { b: [0; 14] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 14 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b14(s) != want { println!("Rattle: take_b of 14 bytes: wrong"); *failures += 1; }
+        let t = make_b14(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 14 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 14 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B15 { b: [0; 15] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 15 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b15(s) != want { println!("Rattle: take_b of 15 bytes: wrong"); *failures += 1; }
+        let t = make_b15(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 15 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 15 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B16 { b: [0; 16] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 16 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b16(s) != want { println!("Rattle: take_b of 16 bytes: wrong"); *failures += 1; }
+        let t = make_b16(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 16 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 16 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B17 { b: [0; 17] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 17 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b17(s) != want { println!("Rattle: take_b of 17 bytes: wrong"); *failures += 1; }
+        let t = make_b17(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 17 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 17 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B18 { b: [0; 18] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 18 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b18(s) != want { println!("Rattle: take_b of 18 bytes: wrong"); *failures += 1; }
+        let t = make_b18(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 18 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 18 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B19 { b: [0; 19] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 19 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b19(s) != want { println!("Rattle: take_b of 19 bytes: wrong"); *failures += 1; }
+        let t = make_b19(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 19 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 19 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B20 { b: [0; 20] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 20 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b20(s) != want { println!("Rattle: take_b of 20 bytes: wrong"); *failures += 1; }
+        let t = make_b20(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 20 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 20 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B21 { b: [0; 21] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 21 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b21(s) != want { println!("Rattle: take_b of 21 bytes: wrong"); *failures += 1; }
+        let t = make_b21(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 21 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 21 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B22 { b: [0; 22] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 22 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b22(s) != want { println!("Rattle: take_b of 22 bytes: wrong"); *failures += 1; }
+        let t = make_b22(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 22 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 22 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B23 { b: [0; 23] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 23 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b23(s) != want { println!("Rattle: take_b of 23 bytes: wrong"); *failures += 1; }
+        let t = make_b23(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 23 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 23 bytes: wrong"); *failures += 1; }
+    }
+    {
+        let mut s = B24 { b: [0; 24] };
+        let mut want = 0u64;
+        let mut i = 0;
+        while i < 24 { s.b[i] = (7 + 5 * i) as u8; want += s.b[i] as u64 * (i as u64 + 1); i += 1; }
+        if take_b24(s) != want { println!("Rattle: take_b of 24 bytes: wrong"); *failures += 1; }
+        let t = make_b24(11);
+        let (mut got, mut want2, mut j) = (0u64, 0u64, 0);
+        while j < 24 { got += t.b[j] as u64 * (j as u64 + 1); want2 += ((11 + 3 * j) as u8) as u64 * (j as u64 + 1); j += 1; }
+        if got != want2 { println!("Rattle: make_b of 24 bytes: wrong"); *failures += 1; }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B1 { pub b: [u8; 1] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B2 { pub b: [u8; 2] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B3 { pub b: [u8; 3] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B4 { pub b: [u8; 4] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B5 { pub b: [u8; 5] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B6 { pub b: [u8; 6] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B7 { pub b: [u8; 7] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B8 { pub b: [u8; 8] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B9 { pub b: [u8; 9] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B10 { pub b: [u8; 10] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B11 { pub b: [u8; 11] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B12 { pub b: [u8; 12] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B13 { pub b: [u8; 13] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B14 { pub b: [u8; 14] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B15 { pub b: [u8; 15] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B16 { pub b: [u8; 16] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B17 { pub b: [u8; 17] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B18 { pub b: [u8; 18] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B19 { pub b: [u8; 19] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B20 { pub b: [u8; 20] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B21 { pub b: [u8; 21] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B22 { pub b: [u8; 22] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B23 { pub b: [u8; 23] }
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct B24 { pub b: [u8; 24] }
+
+unsafe extern "win64" {
+    safe fn take_b1(s: B1) -> u64;
+    safe fn make_b1(seed: u64) -> B1;
+    safe fn take_b2(s: B2) -> u64;
+    safe fn make_b2(seed: u64) -> B2;
+    safe fn take_b3(s: B3) -> u64;
+    safe fn make_b3(seed: u64) -> B3;
+    safe fn take_b4(s: B4) -> u64;
+    safe fn make_b4(seed: u64) -> B4;
+    safe fn take_b5(s: B5) -> u64;
+    safe fn make_b5(seed: u64) -> B5;
+    safe fn take_b6(s: B6) -> u64;
+    safe fn make_b6(seed: u64) -> B6;
+    safe fn take_b7(s: B7) -> u64;
+    safe fn make_b7(seed: u64) -> B7;
+    safe fn take_b8(s: B8) -> u64;
+    safe fn make_b8(seed: u64) -> B8;
+    safe fn take_b9(s: B9) -> u64;
+    safe fn make_b9(seed: u64) -> B9;
+    safe fn take_b10(s: B10) -> u64;
+    safe fn make_b10(seed: u64) -> B10;
+    safe fn take_b11(s: B11) -> u64;
+    safe fn make_b11(seed: u64) -> B11;
+    safe fn take_b12(s: B12) -> u64;
+    safe fn make_b12(seed: u64) -> B12;
+    safe fn take_b13(s: B13) -> u64;
+    safe fn make_b13(seed: u64) -> B13;
+    safe fn take_b14(s: B14) -> u64;
+    safe fn make_b14(seed: u64) -> B14;
+    safe fn take_b15(s: B15) -> u64;
+    safe fn make_b15(seed: u64) -> B15;
+    safe fn take_b16(s: B16) -> u64;
+    safe fn make_b16(seed: u64) -> B16;
+    safe fn take_b17(s: B17) -> u64;
+    safe fn make_b17(seed: u64) -> B17;
+    safe fn take_b18(s: B18) -> u64;
+    safe fn make_b18(seed: u64) -> B18;
+    safe fn take_b19(s: B19) -> u64;
+    safe fn make_b19(seed: u64) -> B19;
+    safe fn take_b20(s: B20) -> u64;
+    safe fn make_b20(seed: u64) -> B20;
+    safe fn take_b21(s: B21) -> u64;
+    safe fn make_b21(seed: u64) -> B21;
+    safe fn take_b22(s: B22) -> u64;
+    safe fn make_b22(seed: u64) -> B22;
+    safe fn take_b23(s: B23) -> u64;
+    safe fn make_b23(seed: u64) -> B23;
+    safe fn take_b24(s: B24) -> u64;
+    safe fn make_b24(seed: u64) -> B24;
+}
+
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b1(s: B1) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 1 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b1(seed: u64) -> B1 { let mut s = B1 { b: [0; 1] }; let mut i = 0; while i < 1 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b2(s: B2) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 2 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b2(seed: u64) -> B2 { let mut s = B2 { b: [0; 2] }; let mut i = 0; while i < 2 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b3(s: B3) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 3 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b3(seed: u64) -> B3 { let mut s = B3 { b: [0; 3] }; let mut i = 0; while i < 3 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b4(s: B4) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 4 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b4(seed: u64) -> B4 { let mut s = B4 { b: [0; 4] }; let mut i = 0; while i < 4 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b5(s: B5) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 5 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b5(seed: u64) -> B5 { let mut s = B5 { b: [0; 5] }; let mut i = 0; while i < 5 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b6(s: B6) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 6 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b6(seed: u64) -> B6 { let mut s = B6 { b: [0; 6] }; let mut i = 0; while i < 6 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b7(s: B7) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 7 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b7(seed: u64) -> B7 { let mut s = B7 { b: [0; 7] }; let mut i = 0; while i < 7 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b8(s: B8) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 8 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b8(seed: u64) -> B8 { let mut s = B8 { b: [0; 8] }; let mut i = 0; while i < 8 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b9(s: B9) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 9 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b9(seed: u64) -> B9 { let mut s = B9 { b: [0; 9] }; let mut i = 0; while i < 9 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b10(s: B10) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 10 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b10(seed: u64) -> B10 { let mut s = B10 { b: [0; 10] }; let mut i = 0; while i < 10 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b11(s: B11) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 11 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b11(seed: u64) -> B11 { let mut s = B11 { b: [0; 11] }; let mut i = 0; while i < 11 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b12(s: B12) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 12 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b12(seed: u64) -> B12 { let mut s = B12 { b: [0; 12] }; let mut i = 0; while i < 12 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b13(s: B13) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 13 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b13(seed: u64) -> B13 { let mut s = B13 { b: [0; 13] }; let mut i = 0; while i < 13 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b14(s: B14) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 14 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b14(seed: u64) -> B14 { let mut s = B14 { b: [0; 14] }; let mut i = 0; while i < 14 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b15(s: B15) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 15 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b15(seed: u64) -> B15 { let mut s = B15 { b: [0; 15] }; let mut i = 0; while i < 15 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b16(s: B16) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 16 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b16(seed: u64) -> B16 { let mut s = B16 { b: [0; 16] }; let mut i = 0; while i < 16 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b17(s: B17) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 17 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b17(seed: u64) -> B17 { let mut s = B17 { b: [0; 17] }; let mut i = 0; while i < 17 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b18(s: B18) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 18 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b18(seed: u64) -> B18 { let mut s = B18 { b: [0; 18] }; let mut i = 0; while i < 18 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b19(s: B19) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 19 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b19(seed: u64) -> B19 { let mut s = B19 { b: [0; 19] }; let mut i = 0; while i < 19 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b20(s: B20) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 20 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b20(seed: u64) -> B20 { let mut s = B20 { b: [0; 20] }; let mut i = 0; while i < 20 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b21(s: B21) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 21 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b21(seed: u64) -> B21 { let mut s = B21 { b: [0; 21] }; let mut i = 0; while i < 21 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b22(s: B22) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 22 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b22(seed: u64) -> B22 { let mut s = B22 { b: [0; 22] }; let mut i = 0; while i < 22 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b23(s: B23) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 23 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b23(seed: u64) -> B23 { let mut s = B23 { b: [0; 23] }; let mut i = 0; while i < 23 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_take_b24(s: B24) -> u64 { let mut sum = 0u64; let mut i = 0; while i < 24 { sum += s.b[i] as u64 * (i as u64 + 1); i += 1; } sum }
+#[unsafe(no_mangle)]
+pub extern "win64" fn r_make_b24(seed: u64) -> B24 { let mut s = B24 { b: [0; 24] }; let mut i = 0; while i < 24 { s.b[i] = (seed + 3 * i as u64) as u8; i += 1; } s }

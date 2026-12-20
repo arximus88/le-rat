@@ -22,12 +22,12 @@ unfolding after_bracket
 after_bracket_step zero input = refl
 after_bracket_step (suc limit) input = grind_qf
 
-pub after_hints_step : (limit : ℕ) (is_closure : Bool) (input : Input)
-    → after_hints limit is_closure input ≡ (
+pub after_hints_step : (limit : ℕ) (is_closure inner_only : Bool) (input : Input)
+    → after_hints limit is_closure inner_only input ≡ (
         if limit == 0 then input
-        else if is_some (after_hint is_closure input)
-        then after_hints (limit - 1) is_closure (get_or (after_hint is_closure input) input)
+        else if is_some (after_hint is_closure inner_only input)
+        then after_hints (limit - 1) is_closure inner_only (get_or (after_hint is_closure inner_only input) input)
         else input)
 unfolding after_hints
-after_hints_step zero is_closure input = refl
-after_hints_step (suc limit) is_closure input = grind_qf
+after_hints_step zero is_closure inner_only input = refl
+after_hints_step (suc limit) is_closure inner_only input = grind_qf

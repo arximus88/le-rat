@@ -1,0 +1,114 @@
+// Modified by the Open Rattle contributors, 2026.
+
+//! The rules that cut a command line into arguments: pure code, no call into Windows. It is a file of its own so that a
+//! test program can run it on Linux (`tests/unproved/std_windows.sh`). The rules are in the module comment of
+//! `command_line.rt`. It follows `parse_lp_cmd_line` of Rust 1.94.1 (`library/std/src/sys/args/windows.rs`), which Rust
+//! tested against the C runtime; `tests/unproved/std_windows/windows/args/` does the same here.
+
+use crate::vec::Vec;
+
+const BACKSLASH: u16 = 0x5C;
+const QUOTE: u16 = 0x22;
+const TAB: u16 = 0x09;
+const SPACE: u16 = 0x20;
+
+fn is_blank(unit: u16) -> bool {
+    unit == SPACE || unit == TAB
+}
+
+fn copied(units: &[u16]) -> Vec<u16> {
+    let mut copy: Vec<u16> = Vec::with_capacity(units.len());
+    for unit in units {
+        copy.push(*unit);
+    }
+    copy
+}
+
+/// Cuts `line` (no zero at its end) into arguments. `exe` is what an empty line gives as the only argument.
+#[partial]
+#[unconfined]
+pub fn parse(line: &[u16], exe: &[u16]) -> Vec<Vec<u16>> {
+    let mut arguments: Vec<Vec<u16>> = Vec::new();
+    if line.len() == 0 {
+        arguments.push(copied(exe));
+        return arguments;
+    }
+    let end = line.len();
+    let mut at = 0;
+
+    // The program's name.
+    let mut name: Vec<u16> = Vec::new();
+    let mut in_quotes = false;
+    while at < end {
+        let unit = line[at];
+        at += 1;
+        if unit == QUOTE {
+            in_quotes = !in_quotes;
+        } else if is_blank(unit) && !in_quotes {
+            break;
+        } else {
+            name.push(unit);
+        }
+    }
+    while at < end && is_blank(line[at]) {
+        at += 1;
+    }
+    arguments.push(name);
+
+    // The others.
+    let mut current: Vec<u16> = Vec::new();
+    in_quotes = false;
+    while at < end {
+        let unit = line[at];
+        at += 1;
+        if is_blank(unit) && !in_quotes {
+            arguments.push(current);
+            current = Vec::new();
+            while at < end && is_blank(line[at]) {
+                at += 1;
+            }
+        } else if unit == BACKSLASH {
+            let mut count = 1;
+            while at < end && line[at] == BACKSLASH {
+                at += 1;
+                count += 1;
+            }
+            if at < end && line[at] == QUOTE {
+                let mut half = 0;
+                while half < count / 2 {
+                    current.push(BACKSLASH);
+                    half += 1;
+                }
+                if count % 2 == 1 {
+                    at += 1;
+                    current.push(QUOTE);
+                }
+            } else {
+                let mut each = 0;
+                while each < count {
+                    current.push(BACKSLASH);
+                    each += 1;
+                }
+            }
+        } else if unit == QUOTE && in_quotes {
+            if at < end {
+                if line[at] == QUOTE {
+                    current.push(QUOTE);
+                    at += 1;
+                } else {
+                    in_quotes = false;
+                }
+            } else {
+                break;
+            }
+        } else if unit == QUOTE {
+            in_quotes = true;
+        } else {
+            current.push(unit);
+        }
+    }
+    if current.len() > 0 || in_quotes {
+        arguments.push(current);
+    }
+    arguments
+}

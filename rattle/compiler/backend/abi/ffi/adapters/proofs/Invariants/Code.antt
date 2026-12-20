@@ -5,13 +5,27 @@ from RattleGenerated.Prelude use ThisTarget
 mod Code {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.adapters.crate.given {𝓁} as goal
-from Rattle.assembler.specs.Labels use IsComplete
+from Rattle.assembler.specs.Labels use IsComplete, Settles, open_labels
 use Rattle.goal_lemmas.specs.Loops as loops
+from std.List use [], ◌∷◌
+from std.Option use none as None, some as Some
+from std.Path use ◌≡◌
 
+-- The steps bind each label that a `LoadContinuation` opens, and `assemble` gives up if one is left
+-- open or another is opened beside it. So the only label that can be open is the continuation.
 abbrev pub code-assemble : goal.code-assemble-given {0}
 code-assemble = record {
   loop-step = λ now.
-      loops.Counted now.step-iterator-initial now.step-iterator λ step-index. IsComplete now.asm;
+      loops.Counted now.step-iterator-initial now.step-iterator λ step-index.
+          (now.continuation ≡ None → IsComplete now.asm)
+          × ((label : _) → now.continuation ≡ Some label → open_labels now.asm.labels ≡ label ∷ []);
+}
+
+-- Appending code and emitting instructions leave the open labels as they are.
+abbrev pub code-shim : goal.code-shim-given {0}
+code-shim = record {
+  loop-index = λ now. Settles now.asm-initial now.asm;
+  loop-index-2 = λ now. Settles now.asm-initial now.asm;
 }
 
 abbrev pub code-impl-Adapter-a-pass_arguments : goal.code-impl-Adapter-a-pass_arguments-given {0}

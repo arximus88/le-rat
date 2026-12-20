@@ -172,6 +172,12 @@ pub fn sha512(msg: &[u8]) -> [u8; 64] {
 /// at once. `new`, `update`, `finish` mirror the shape every hasher has; the
 /// compression round is the same `compress256` the one-shot `sha256` uses, so
 /// there is one implementation to prove, not two.
+///
+/// `Clone` copies the state so far. `h.clone().finish()` reads the digest of
+/// what `h` has seen, and `h` goes on: this is how TLS 1.3 reads its transcript
+/// hash in the middle of the handshake (RFC 9846, section 4.1). The copy holds
+/// at most 63 buffered bytes, so it is cheap.
+#[derive(Clone)]
 pub struct Sha256 {
     state: [u32; 8],
     buf: Vec<u8>,
@@ -259,6 +265,27 @@ mod tests {
                 h.finish()
             };
             assert_eq!(digest_of_digests(in_pieces), expected, "pieces of {size}");
+        }
+        // A copy taken in the middle gives the digest so far, and the original goes on.
+        {
+            // The cut is placed on both sides of every block border, and in the middle of a block.
+            let msg: Vec<u8> = (0..300u32).map(|i| ((i * 11 + 5) % 253) as u8).collect();
+            for cut in [0, 1, 55, 56, 63, 64, 65, 100, 128, 129, 299, 300] {
+                let mut h = Sha256::new();
+                h.update(&msg[..cut]);
+                let copy = h.clone();
+                h.update(&msg[cut..]);
+                assert_eq!(copy.finish(), sha256(&msg[..cut]), "the copy at {cut}");
+                assert_eq!(h.finish(), sha256(&msg), "the original after a copy at {cut}");
+            }
+            // Reading twice in a row, and reading the copy of a copy, change nothing.
+            let mut h = Sha256::new();
+            h.update(b"ab");
+            let first = h.clone().finish();
+            assert_eq!(h.clone().finish(), first);
+            h.update(b"c");
+            assert_eq!(h.finish(), sha256(b"abc"));
+            assert_eq!(first, sha256(b"ab"));
         }
     }
 

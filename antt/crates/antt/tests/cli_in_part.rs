@@ -57,7 +57,7 @@ impl Project {
             None => c.arg("--no-cache"),
         };
         let out = c.output().expect("antt runs");
-        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        let text = |bytes: &[u8]| common::said(bytes);
         let timeless = (text(&out.stderr).lines())
             .map(|l| l.rsplit_once(", in ").map_or(l, |(before, _)| before))
             .collect::<Vec<_>>()

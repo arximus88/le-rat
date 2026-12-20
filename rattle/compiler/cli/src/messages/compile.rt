@@ -319,7 +319,7 @@ fn elaborate_error(error: elaborate::Error) -> &'static str {
         Error::UncomputedDiscriminant =>
             "this needs a discriminant that depends on itself, or can't be computed here",
         Error::CannotCross =>
-            "this call passes a value that C can't take, or whose type is generic",
+            "this call passes a value that foreign code can't take, or whose type is generic",
         Error::StoreAcquires => "a store can't acquire; use `Release` or `SeqCst`, or call `swap`",
         Error::LoadReleases => "this orders a load, which can't release; use `Acquire` or `SeqCst`",
         Error::RelaxedFence => "a fence can't be `Relaxed`",
@@ -417,7 +417,7 @@ fn lower_error(error: lower::Error) -> String {
         Error::GenericStatic => String::from("this static's value depends on a generic parameter"),
         Error::TooManyForeignTypes => String::from(Limit::ForeignTypes.message()),
         Error::FieldCannotCross => String::from(
-            "a value that is passed to or from C here has a field whose layout C doesn't know",
+            "a value that is passed to or from foreign code here has a field whose layout that code doesn't know",
         ),
         Error::NotZero => String::from(
             "a thread local starts as all zeros, so its value has to be all zeros",

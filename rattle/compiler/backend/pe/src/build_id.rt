@@ -1,0 +1,87 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The build id: a hash of the whole file, which the debug directory's entry of type `IMAGE_DEBUG_TYPE_REPRO` holds.
+//!
+//! The Linux writer does the same with its GNU build id (`link/src/elf/build_id.rt`): a fast hash of the image that
+//! is not cryptographic, by which two builds are told apart. Here the hash has four 64-bit words. Word `i` is the
+//! `FoldHasher` of the number `i` and then of every byte of the file, with the hash's own 32 bytes read as zeros.
+//! The same file gives the same words, and a changed byte changes each of them.
+//!
+//! antt, in a program that this writer wrote, names the build by it (`repro_hash_of` in `antt-elab`).
+
+use crate::format::*;
+use std::hash::{FoldHasher, Hasher};
+
+/// The hash of `file`, as `BUILD_ID_BYTES` bytes: four words, the lowest byte first.
+pub(crate) fn hash(file: &[u8]) -> Vec<u8> {
+    let mut id = Vec::new();
+    let mut word = 0;
+    while word < BUILD_ID_BYTES / 8 {
+        let mut hasher = FoldHasher::default();
+        hasher.write_u64(word);
+        hasher.write(file);
+        put_u64s(&mut id, &[hasher.finish()]);
+        word += 1;
+    }
+    id
+}
+
+fn u16_at(file: &[u8], at: usize) -> usize {
+    file[at] as usize | (file[at + 1] as usize) << 8
+}
+
+fn u32_at(file: &[u8], at: usize) -> usize {
+    u16_at(file, at) | u16_at(file, at + 2) << 16
+}
+
+/// Where in the file the byte at address `rva` of the image is: the section that holds it says. The loader and a
+/// reader of the file (`dumpbin`) both want the debug data to be in a section.
+fn file_offset(file: &[u8], signature: usize, rva: usize) -> usize {
+    let table = signature + 4 + COFF_HEADER_BYTES as usize + OPTIONAL_HEADER_BYTES as usize;
+    let mut index = 0;
+    while index < u16_at(file, signature + 6) {
+        let header = table + 40 * index;
+        let address = u32_at(file, header + 12);
+        let raw_size = u32_at(file, header + 16);
+        let raw_offset = u32_at(file, header + 20);
+        if address <= rva && rva - address < raw_size {
+            return raw_offset + (rva - address);
+        }
+        index += 1;
+    }
+    panic!("the debug directory is in no section");
+}
+
+/// Fills in the build id of a finished file whose data directory 6 names a debug directory of one entry, as
+/// `headers::write_debug_directory` wrote it. It sets the entry's `PointerToRawData` (the place of its data in the
+/// file, which only the section table says), then the hash's 32 bytes to zero, hashes the file, and puts the hash
+/// there. Call it once, on the whole file, after every other byte is final: it can be called again, and gives the same
+/// bytes.
+pub fn seal(file: &mut [u8]) {
+    let signature = u32_at(file, 0x3c);
+    let optional = signature + 4 + COFF_HEADER_BYTES as usize;
+    let directory = optional + 112 + 8 * DIRECTORY_DEBUG;
+    assert!(u32_at(file, directory + 4) == DEBUG_ENTRY_BYTES as usize);
+    let entry = file_offset(file, signature, u32_at(file, directory));
+    let data = file_offset(file, signature, u32_at(file, entry + 20));
+    let mut index = 0;
+    // The file is at most 4 GiB (every size and offset of a PE is 32 bits), so `data` is four bytes; each is masked
+    // first.
+    assert!(data <= 0xffff_ffff);
+    while index < 4 {
+        file[entry + 24 + index] = ((data >> (8 * index)) & 0xff) as u8;
+        index += 1;
+    }
+    index = 0;
+    while index < BUILD_ID_BYTES as usize {
+        file[data + 4 + index] = 0;
+        index += 1;
+    }
+    let id = hash(file);
+    index = 0;
+    while index < BUILD_ID_BYTES as usize {
+        file[data + 4 + index] = id[index];
+        index += 1;
+    }
+}

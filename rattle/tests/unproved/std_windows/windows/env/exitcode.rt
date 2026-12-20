@@ -1,0 +1,19 @@
+// exitcode.rt: what the compiler's own entry does with the command line, in small. It reads its arguments and one
+// variable and ends with a code that depends on all of them: the number of letters (not bytes) of all the
+// arguments after the first, plus the number in RATTLE_N, modulo 256. `one.cmd` computes the same number.
+fn main() -> u8 {
+    let mut letters: usize = 0;
+    let mut first = true;
+    for argument in std::env::args() {
+        if first {
+            first = false;
+        } else {
+            letters += argument.chars().count();
+        }
+    }
+    let extra: usize = match std::env::var("RATTLE_N") {
+        Ok(text) => text.parse::<usize>().unwrap_or(0),
+        Err(_) => 0,
+    };
+    ((letters + extra) % 256) as u8
+}

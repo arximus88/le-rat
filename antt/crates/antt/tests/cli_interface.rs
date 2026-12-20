@@ -168,8 +168,11 @@ fn no_field_is_read_for_a_library_whose_root_cannot_be_had() {
     stops();
     std::fs::remove_file(&root).expect("removed");
     stops();
-    std::os::unix::fs::symlink("nowhere", &root).expect("linked");
-    stops();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("nowhere", &root).expect("linked");
+        stops();
+    }
     std::fs::remove_dir_all(room.0.join("d/src")).expect("removed");
     stops();
     room.write(
@@ -602,6 +605,7 @@ fn two_modules_with_one_number_are_refused() {
 }
 
 #[test]
+#[cfg(unix)] // (links)
 fn no_file_is_written_through_a_link() {
     let room = Room::new("through");
     room.write("kept", "mine");

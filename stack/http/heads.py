@@ -7,7 +7,7 @@
     stack/http/heads.py --write  # writes it
 
 `antt check` on the grammar then proves, for each head, what the first column
-says: that `head` reads it with these parts, or refuses it.
+says: that `request` reads it with these parts, or refuses it.
 """
 import os
 import re
@@ -19,10 +19,10 @@ CASES = os.path.join(HERE, "../../rattle/examples/http/grammar/src/Cases.antt")
 HEADER = """\
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `head` does with the request heads in `stack/http/heads.txt`, where the parser of the `http` crate is held to the
+-- What `request` does with the request heads in `stack/http/heads.txt`, where the parser of the `http` crate is held to the
 -- same list. Written by `stack/http/heads.py --write`, so do not edit it.
 
-from RattleHttp.Reading use computes, head
+from RattleHttp.Requests use computes, request
 from std.List use [], ◌++◌, ◌∷◌
 from std.Option use none, some
 from std.Path use refl, ◌≡◌
@@ -85,7 +85,7 @@ def render():
             assert grammar == "no", line
             claim = "none"
         out.append(
-            f"\n-- line {n} of heads.txt\ncase_{n} : head ({antt_bytes(unescape(head))}) ≡ {claim}\n"
+            f"\n-- line {n} of heads.txt\ncase_{n} : request ({antt_bytes(unescape(head))}) ≡ {claim}\n"
             f"unfolding computes\ncase_{n} = refl\n"
         )
     return "".join(out)

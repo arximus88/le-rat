@@ -1,0 +1,11 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the program that runs the compiler is. For Windows, `host.windows.rt` takes the place of this file
+//! when the compiler is built with `--target x86_64-windows`. This is not the target that the compiler
+//! compiles for: a compiler on Linux that compiles for Windows still gets Linux paths.
+
+/// Whether `\` ends a folder in the paths that the program gets.
+pub fn splits_at_backslash() -> bool {
+    false
+}

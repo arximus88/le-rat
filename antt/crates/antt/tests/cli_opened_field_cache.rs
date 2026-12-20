@@ -29,7 +29,7 @@ fn all_that_is_said(dir: &Path, file: &str, with_the_cache: bool) -> String {
         antt.arg("--no-cache");
     }
     let out = antt.arg(file).current_dir(dir).output().expect("it runs");
-    String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
+    common::said(&out.stdout) + &common::said(&out.stderr)
 }
 
 /// The goals and the refusals.

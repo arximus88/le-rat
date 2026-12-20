@@ -110,14 +110,70 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn mmap(at: *mut u8, length: usize, protection: i32, flags: i32, file: i32, offset: i64) -> *mut u8;
     fn madvise(at: *mut u8, length: usize, advice: i32) -> i32;
 }
 
+#[cfg(unix)]
 const READ_WRITE: i32 = 3;
+#[cfg(unix)]
 const PRIVATE_ANONYMOUS: i32 = 0x22;
+#[cfg(unix)]
 const DONT_NEED: i32 = 4;
+
+/// Address space for `length` bytes, which has to be made usable by `commit` before it is touched. Null if there is none.
+/// Linux gives pages when they are first touched, so there it is usable already.
+#[cfg(unix)]
+unsafe fn reserve(length: usize) -> *mut u8 {
+    let start = unsafe { mmap(null_mut(), length, READ_WRITE, PRIVATE_ANONYMOUS, -1, 0) };
+    if start.addr() == usize::MAX { null_mut() } else { start }
+}
+
+/// Makes a page-aligned part of what `reserve` gave usable, as zeroed pages that are read and written. It is false if the system
+/// has no room.
+#[cfg(unix)]
+unsafe fn commit(_start: *mut u8, _length: usize) -> bool {
+    true
+}
+
+/// Lets the system have the pages back and keeps the range. Linux zeroes them for the next use and Windows doesn't, and
+/// nothing here relies on either: a block is written before it is read, and `alloc_zeroed` zeroes its own.
+#[cfg(unix)]
+unsafe fn discard(start: *mut u8, length: usize) {
+    unsafe { madvise(start, length, DONT_NEED) };
+}
+
+#[cfg(windows)]
+unsafe extern "system" {
+    fn VirtualAlloc(at: *mut u8, length: usize, kind: u32, protection: u32) -> *mut u8;
+    /// Windows 8.1 and later. The range has to be page aligned, in whole pages, and committed as `PAGE_READWRITE`.
+    fn DiscardVirtualMemory(at: *mut u8, length: usize) -> u32;
+}
+
+#[cfg(windows)]
+const MEM_COMMIT: u32 = 0x1000;
+#[cfg(windows)]
+const MEM_RESERVE: u32 = 0x2000;
+#[cfg(windows)]
+const PAGE_READWRITE: u32 = 0x04;
+
+/// Windows counts committed pages against the machine's limit as soon as they are committed, so a chunk is only reserved.
+#[cfg(windows)]
+unsafe fn reserve(length: usize) -> *mut u8 {
+    unsafe { VirtualAlloc(null_mut(), length, MEM_RESERVE, PAGE_READWRITE) }
+}
+
+#[cfg(windows)]
+unsafe fn commit(start: *mut u8, length: usize) -> bool {
+    !unsafe { VirtualAlloc(start, length, MEM_COMMIT, PAGE_READWRITE) }.is_null()
+}
+
+#[cfg(windows)]
+unsafe fn discard(start: *mut u8, length: usize) {
+    unsafe { DiscardVirtualMemory(start, length) };
+}
 
 impl Pool {
     fn take(&mut self, size: usize) -> *mut u8 {
@@ -135,27 +191,31 @@ impl Pool {
         }
 
         if self.left == 0 {
-            let start = unsafe { mmap(null_mut(), CHUNK + size, READ_WRITE, PRIVATE_ANONYMOUS, -1, 0) };
-            if start.addr() == usize::MAX {
+            let start = unsafe { reserve(CHUNK + size) };
+            if start.is_null() {
                 return null_mut();
             }
             self.fresh = start.map_addr(|at| at.next_multiple_of(size));
             self.left = CHUNK;
         }
 
+        // A span is a multiple of 64 KiB at a multiple of its size, so it is whole pages.
         let span = self.fresh;
+        if !unsafe { commit(span, size) } {
+            return null_mut();
+        }
         self.fresh = span.wrapping_add(size);
         self.left -= size;
         span
     }
 
-    /// Linux gets the pages back once the pool has enough.
+    /// The system gets the pages back once the pool has enough.
     unsafe fn give(&mut self, start: *mut u8, size: usize) {
         let list = if self.count * size < POOLED {
             self.count += 1;
             &mut self.spans
         } else {
-            unsafe { madvise(start, size, DONT_NEED) };
+            unsafe { discard(start, size) };
             &mut self.released
         };
 

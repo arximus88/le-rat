@@ -513,7 +513,7 @@ fn the_makers_of_a_datum_are_called_in_six_files() {
             } else if path.extension().is_some_and(|e| e == "rs") {
                 let text = std::fs::read_to_string(&path).expect("a text");
                 if calls.iter().any(|call| text.contains(call)) {
-                    found.push(path.to_string_lossy().into_owned());
+                    found.push(crate::tests::slashed(&path.to_string_lossy()));
                 }
             }
         }
@@ -2121,7 +2121,7 @@ fn the_makers_of_declared_syntax_are_called_in_one_file() {
                     "DeclaredSyntax::of_an_option(",
                 ];
                 if calls.iter().any(|call| text.contains(call)) {
-                    found.push(path.to_string_lossy().into_owned());
+                    found.push(crate::tests::slashed(&path.to_string_lossy()));
                 }
             }
         }
@@ -2214,7 +2214,7 @@ fn the_makers_of_the_lexers_data_are_called_in_one_file() {
             } else if path.extension().is_some_and(|e| e == "rs") {
                 let text = std::fs::read_to_string(&path).expect("a text");
                 if text.contains("ImportedSyntax::of(") || text.contains("EndingToken::of(") {
-                    found.push(path.display().to_string());
+                    found.push(crate::tests::slashed(&path.display().to_string()));
                 }
             }
         }

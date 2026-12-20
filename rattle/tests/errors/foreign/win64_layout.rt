@@ -1,0 +1,15 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+// A field whose layout foreign code doesn't know, in an import and in an export.
+
+#[repr(C)]
+struct Holder<T>(T);
+
+unsafe extern "win64" {
+    fn holds(holder: Holder<Option<u8>>);
+}
+
+extern "win64" fn exported(holder: Holder<Option<u8>>) -> Holder<Option<u8>> {
+    holder
+}

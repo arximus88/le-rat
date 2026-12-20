@@ -1,0 +1,11 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! `bcryptprimitives.dll`: random bytes, as `getrandom` gives them. The page: Windows 8 or later.
+
+use crate::os::windows::types::Bool;
+
+unsafe extern "win64" {
+    /// win32/seccng/processprng. "Always returns TRUE." No error code to read.
+    pub fn ProcessPrng(data: *mut u8, size: usize) -> Bool;
+}

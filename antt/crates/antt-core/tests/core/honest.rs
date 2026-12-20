@@ -169,7 +169,7 @@ fn a_stop_for_memory_names_what_was_being_checked() {
     let text = format!("q : (P : {nat} → Type 0) → P ({deep}) → P (\\nat 0)\nq = λ P y. y\n");
     let dir = Scratch::new("busy");
     let text = dir.put("t.core.antt", text);
-    for kernel in ["proved", "new"] {
+    for kernel in kernels() {
         let limits = ["--step-limit", "900000000", "--process-memory", "256MiB"];
         let args = ["--allow-native-ext", "nat", "--kernel", kernel, &text];
         ends(
@@ -181,6 +181,10 @@ fn a_stop_for_memory_names_what_was_being_checked() {
 }
 
 #[test]
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", windows)),
+    ignore = "the proved kernel runs on Linux, macOS and Windows alone"
+)]
 fn the_stack_is_as_large_as_was_asked() {
     let (nat, add) = ("\"Prim.Native.Nat.ℕ\"", "\"Prim.Native.Nat.◌+◌\"");
     let deep = format!("elim {nat} {{0}} (λ _. {nat}) (\\nat 0) (λ n r. {add} r n) (\\nat 200000)");
@@ -226,6 +230,10 @@ fn inputs_follow_those_that_they_use() {
 
 /// The two kernels count steps apart, so a limit between their counts shows which one ran.
 #[test]
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", windows)),
+    ignore = "the proved kernel runs on Linux, macOS and Windows alone"
+)]
 fn the_kernel_that_was_asked_for_checks() {
     let dir = Scratch::new("kernel");
     let double = |n| format!("{}suc zero{}", "double (".repeat(n), ")".repeat(n));
@@ -257,7 +265,7 @@ fn each_face_of_an_extension_type_must_be_able_to_hold() {
     ] {
         let text = format!("q : (A : Type 0) → A → Type 0\nq = λ A a. Ext (i. A) [{faces}]\n");
         let text = dir.put("t.core.antt", text);
-        for kernel in ["proved", "new"] {
+        for kernel in kernels() {
             ends(&["--kernel", kernel, &text], status, &[]);
         }
     }
@@ -304,7 +312,7 @@ fn a_long_chain_of_constructors_is_compared_to_its_end() {
              q : (f g : {nat} → {nat}) → (P : {ty} → Type 0) → P {a} → P {b}\nq = λ f g P y. y\n"
         );
         let text = dir.put("t.core.antt", text);
-        for kernel in ["proved", "new"] {
+        for kernel in kernels() {
             let args = ["--kernel", kernel, "--allow-native-ext", "nat", &text];
             ends(&args, status, &[]);
         }
@@ -314,6 +322,10 @@ fn a_long_chain_of_constructors_is_compared_to_its_end() {
 /// Each list has a different number of elements before the shared tail.
 /// The proved kernel's step limit is too low to walk the tail once for each list.
 #[test]
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "macos", windows)),
+    ignore = "the proved kernel runs on Linux, macOS and Windows alone"
+)]
 fn the_proved_kernel_compares_a_shared_tail_once() {
     let nat = "\"Prim.Native.Nat.ℕ\"";
     let list = "f k (\"Prim.Native.Nat.◌+◌\" k (\\nat 1100)) t";
@@ -367,7 +379,7 @@ fn a_face_may_apply_a_wide_head() {
     ] {
         let text = format!("data N : Type 0 where\n  z : N\n  s : N → N\n\ndata D : {declared}\n");
         let text = dir.put("t.core.antt", text);
-        for kernel in ["proved", "new"] {
+        for kernel in kernels() {
             ends(&["--kernel", kernel, &text], status, &[]);
         }
     }
@@ -401,7 +413,7 @@ fn an_argument_of_a_sealed_function_is_not_computed() {
             times(zero, &read(&format!("({callee} j)"), "r"), 64),
         );
         let text = dir.put("t.core.antt", text);
-        for kernel in ["proved", "new"] {
+        for kernel in kernels() {
             let args = ["--kernel", kernel, "--step-limit", "3000000"];
             ends(
                 &[&args[..], &["--allow-native-ext", "nat", &text]].concat(),

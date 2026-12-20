@@ -1,8 +1,15 @@
 # Stop the runs of a pull request once it is merged or closed. GitHub lets
 # them go on, and they hold the 20 free runners that all pull requests share.
-# Each job joins the concurrency group of one workflow, which cancels the run
-# in it, even while the job itself still waits for a runner. The run that a
-# merge starts on main has a group of its own and goes on.
+#
+# This run joins the group antt.yml gives the pull request, which cancels the
+# gate run in it at once. Its one job never runs, so nothing here waits for a
+# runner: the jobs this file used to have waited in the very queue they were
+# meant to clear. The run also starts ci-sweep.yml, which cancels what a
+# group cannot reach: the other workflows' runs, the code-scanning runs, and
+# the `always()` job a cancelled run still waits to start.
+#
+# The group is named by the pull request's number, never by github.ref: on
+# the closed event of a merged pull request the ref is the base branch.
 name: pr-closed
 
 on:
@@ -11,25 +18,16 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: antt-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   stop:
-    name: stop ${{ matrix.group }}
+    # Not named after a required check: a skipped job reads as passed.
+    name: stop the gate run
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        # The groups of the workflows that run on pull requests;
-        # .github/scripts/test_pr_closed.py compares them.
-        group:
-          - antt-refs/pull/${{ github.event.pull_request.number }}/merge
-          - platforms-refs/pull/${{ github.event.pull_request.number }}/merge
-          - slow-kernel-refs/pull/${{ github.event.pull_request.number }}/merge
-          - stack-cloud-refs/pull/${{ github.event.pull_request.number }}/merge
-          - trusted-base-${{ github.event.pull_request.number }}
-          - x86-run-refs/pull/${{ github.event.pull_request.number }}/merge
-    concurrency:
-      group: ${{ matrix.group }}
-      cancel-in-progress: true
     steps:
-      - run: echo "The runs in this group are cancelled."
+      - run: echo "Starting this run is what cancels; this job never runs."

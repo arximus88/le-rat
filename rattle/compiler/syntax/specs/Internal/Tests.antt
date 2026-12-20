@@ -8,7 +8,7 @@ from Rattle.syntax.specs.Input use size
 from Rattle.syntax.specs.Lookahead use
     Test, at, at_byte, at_list_end, at_word, non, second_is, third_is, ◌and◌, ◌or◌
 from Rattle.syntax.types use
-    And, AndAnd, Async, Bang, CloseBrace, CloseBracket, CloseFragment, CloseParen, Colon,
+    And, AndAnd, As, Async, Bang, CloseBrace, CloseBracket, CloseFragment, CloseParen, Colon,
     ColonColon, Comma, Const, Crate, Do, Dot, DotDot, DotDotEq, End, Ensures, Enum, Eq, Extern,
     False, FatArrow, Final, Fn, For, Ge, Ghost, Gt, Identifier, If, Impl, In, Lifetime, Loop, Lt,
     Match, Minus, Mod, Mut, Number, OpenBlock, OpenBlockLike, OpenBrace, OpenBracket, OpenParen,

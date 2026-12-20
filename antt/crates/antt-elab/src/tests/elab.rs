@@ -1438,18 +1438,6 @@ three = cntF (fcons (node (suc (suc zero)) fnil) grove)
             "sT",
             "sF",
         ),
-        // (and a member rooted at another data signature than the first member's: told at the member that differs)
-        (
-            "abbrev mutual
-  sT : Tree ℕ → ℕ
-  sT (node a f) = a
-  h : ℕ → ℕ
-  h zero    = zero
-  h (suc n) = h n
-",
-            "h",
-            "sT",
-        ),
     ] {
         let src = format!("{TREES}{bad}");
         let (ok, v) = check(&src);

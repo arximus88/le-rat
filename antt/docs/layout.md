@@ -29,11 +29,11 @@ Paths are from AnTT's folder. What AnTT has today is in `docs/overview.md`.
   - `crates/antt-refiner/` — the core of the elaborator: from the tree of a declaration to the terms that the kernel is given;
   - `crates/antt-tactics/` (these four link no kernel: `docs/elaborator/crates.md`) — the tactics, each a function from a call's task to a term;
   - `crates/antt-matches/` — the compiler of matches, which `antt-refiner` calls; it names no other crate, and cannot read a core term;
-  - `crates/antt-process-sys/` — the system calls that std does not offer safely (such as an exit status where memory runs out), with `unsafe` blocks; the binary links it, and on Windows `antt-meter` does, for what the process and the machine hold of memory;
+  - `crates/antt-process-sys/` — the system calls that std does not offer safely (such as an exit status where memory runs out), with `unsafe` blocks; the binary links it, as does `antt-meter` on macOS and Windows to measure memory use; on Windows `antt-elab` links it too, to tell who an open folder is (`file_id`);
   - `crates/antt-ide/`, `crates/antt-lsp/` — what a front end tells the editor, and the
     language server `antt lsp` that serves it (`docs/tooling.md`);
   - `crates/antt-meter/` — one limit on what a run holds: the thread that waits for the work
-    watches the resident memory of the process on Linux, its working set on Windows (`--process-memory`),
+    watches the resident memory of the process on Linux and macOS, or its working set on Windows (`--process-memory`),
     for a binary that runs antt;
   - `crates/antt-native/` — the native extensions (`nat`, `list`, `char`, `string`) behind the
     `NativeExtension` trait, enabled per run by `--allow-native-ext` or per project by its file's

@@ -1,0 +1,347 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Descriptors 0, 1 and 2. A console takes and gives UTF-16 through `ReadConsoleW` and `WriteConsoleW`, whatever its
+//! code page is (the byte functions would show UTF-8 as mojibake on code page 437 or 850). Anything else (a file, a
+//! pipe, `NUL`) gets the bytes unchanged through `ReadFile` and `WriteFile`: no translation of line ends, no byte
+//! order mark. Which of the two it is, is decided on each call by `GetConsoleMode`, because Microsoft's `WriteConsole`
+//! page says that the console functions fail for a handle that is redirected. (The `GetConsoleMode` page advises
+//! `NtQueryVolumeInformationFile` instead; see `ioctl_tcgets` for why this does not use it.)
+//!
+//! Direction, as on Linux: a write to descriptor 0 and a read from 1 or 2 answer `EBADF`.
+//!
+//! Bytes held for a character that a write cut (`OUT_TAIL`, `ERR_TAIL`) and are still held when the program exits are
+//! dropped: nothing writes U+FFFD for them. Rust's `std` loses them the same way.
+//!
+//! A standard handle that is null or invalid (a program started without a console, or with a stream closed) is no
+//! file: `read` and `write` answer `EBADF`, as Linux does for a closed descriptor 0, 1 or 2. (Rust's own `std` turns
+//! that answer into a stream that takes everything and gives nothing, in its stdio layer; this layer leaves the
+//! decision to its caller.)
+//!
+//! The bytes that a call holds for the next one (the start of a character that a write or a read cut) are plain words
+//! without a lock. `Stdout` and `Stderr` call here under std's own lock, but `io::session` and the public
+//! `std::os::linux::{read, write}` do not, so two threads that use one console stream at once can mix or lose the bytes
+//! of a cut character, and a session's first write gets the bytes that `Stdout` left. Nothing worse can happen: every
+//! word is stored whole and holds a count of at most 3 bytes (a write) or 5 (a read), so any pair of values that a race
+//! leaves gives indexes below those counts and a shift of at most 40.
+//!
+//! The text conversions (`complete_len`, `utf8_to_utf16`, `convert`, `encode`) use no Windows function, so a test can
+//! run them anywhere.
+//!
+//! Pages: `win32/console/writeconsole`, `win32/console/readconsole`, `win32/console/console-readconsole-control`,
+//! `win32/console/getconsolemode`, `win32/api/fileapi/nf-fileapi-readfile`, `win32/api/fileapi/nf-fileapi-writefile`.
+
+use core::ptr::null_mut;
+use core::sync::atomic::{AtomicU64, Ordering};
+
+use crate::os::windows::consts::{ERROR_BROKEN_PIPE, ERROR_HANDLE_EOF, INVALID_HANDLE_VALUE};
+use crate::os::windows::error::{fail, EBADF};
+use crate::os::windows::handle::handle_of;
+use crate::os::windows::kernel32::{
+    GetConsoleMode, GetLastError, ReadConsoleW, ReadFile, SetLastError, WriteConsoleW, WriteFile,
+};
+use crate::os::windows::types::{Handle, Overlapped};
+
+use super::pure::{convert, dword_len, encode, send_all, CHUNK, MOST, UNITS};
+
+/// `ReadConsoleW` takes at most this many units a call here (`encode` makes at most 3 bytes of each).
+const READ_UNITS: usize = 1024;
+
+/// The room for what `encode` makes of a read: three bytes for each unit, and a held surrogate.
+const READ_BYTES: usize = 3 * READ_UNITS + 8;
+
+/// `CONSOLE_READCONSOLE_CONTROL`'s `dwCtrlWakeupMask` for Ctrl-Z (0x1A): bit 26.
+const CTRL_Z_MASK: u32 = 1 << 26;
+const CTRL_Z: u16 = 0x1A;
+
+/// `ERROR_OPERATION_ABORTED`: `ReadConsoleW` succeeds with 0 units and this code for Ctrl-C and Ctrl-Break.
+const ERROR_OPERATION_ABORTED: u32 = 995;
+
+/// `win32/console/console-readconsole-control`: 16 bytes, all `ULONG`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct ReadControl {
+    length: u32,
+    initial_chars: u32,
+    wakeup_mask: u32,
+    control_key_state: u32,
+}
+
+// ---- What a stream keeps between two calls (one word each, since a write may end inside a character).
+
+/// Standard output's held bytes: the first bytes of a character that the last write ended in the middle of, in bits 0
+/// to 23, and how many there are (0 to 3) in bits 24 to 25.
+static OUT_TAIL: AtomicU64 = AtomicU64::new(0);
+
+/// The same for standard error.
+static ERR_TAIL: AtomicU64 = AtomicU64::new(0);
+
+/// Standard input's converted bytes that did not fit the caller's buffer, the first in bits 0 to 7. At most 5 are ever
+/// held. A read makes at most 3 bytes for each unit it asks for (`size / 3` units for a buffer of 4 bytes or more: all
+/// of them fit). Only a buffer of 1 to 3 bytes asks for 1 unit, 2 with a held high surrogate: that makes at most 6
+/// bytes (U+FFFD for the lone surrogate, then another character of 3), and the caller takes at least 1. So the count in
+/// `IN_STATE` is 0 to 5, and the shift `8 * give` below is at most 40.
+static IN_BYTES: AtomicU64 = AtomicU64::new(0);
+
+/// Standard input's other state: how many bytes `IN_BYTES` has (bits 0 to 7), a high surrogate that ended the last
+/// read and waits for its other half (bits 8 to 23), and whether the next unit is dropped if it is a line feed
+/// (bit 24: the last unit was a carriage return).
+static IN_STATE: AtomicU64 = AtomicU64::new(0);
+
+// ---- Standard handles
+
+/// A handle that a standard descriptor stands for: `None` for a stream that does not exist (null) or is invalid.
+#[partial]
+#[unconfined]
+fn standard_handle(file: u32) -> Option<Handle> {
+    let handle = handle_of(file);
+    if handle == 0 || handle == INVALID_HANDLE_VALUE {
+        None
+    } else {
+        Some(handle)
+    }
+}
+
+/// Whether the handle is a console, which `GetConsoleMode` tells by failing for anything else.
+#[partial]
+#[unconfined]
+fn is_console(handle: Handle) -> bool {
+    let mut mode: u32 = 0;
+    unsafe { GetConsoleMode(handle, &mut mode as *mut u32) != 0 }
+}
+
+/// Writes to a file, a pipe or `NUL`: the bytes, as they are. Page `nf-fileapi-writefile`: a synchronous handle takes
+/// all of them. A pipe whose reader is gone is `ERROR_BROKEN_PIPE` or `ERROR_NO_DATA`, which `error::errno_of` makes
+/// `EPIPE`.
+#[partial]
+#[unconfined]
+unsafe fn write_plain(handle: Handle, bytes: *const u8, size: usize) -> isize {
+    let count = dword_len(size);
+    let mut written: u32 = 0;
+    let no_overlap: *mut Overlapped = null_mut();
+    let ok = unsafe { WriteFile(handle, bytes, count, &mut written as *mut u32, no_overlap) };
+    if ok == 0 {
+        return fail();
+    }
+    written as isize
+}
+
+/// Writes text to a console: converts at most `CHUNK` bytes at a time and writes the units, in as many calls of
+/// `WriteConsoleW` as the console needs (`send_all`). Gives `size`, also when the text ends in the middle of a
+/// character: those bytes are held for the next write, and this one has still taken them.
+///
+/// When the console fails, or takes no unit in a call, the answer is what was done before: the bytes of the chunks that
+/// were sent whole, and the error if there are none (0 if the console only stalled: `std` then says that it failed to
+/// write the whole buffer). A chunk of which some units were sent counts as taken, so that nothing is written twice by
+/// a retry, and its other units are lost: the error shows on the next call.
+#[partial]
+#[unconfined]
+unsafe fn write_console(handle: Handle, tail: &AtomicU64, bytes: *const u8, size: usize) -> isize {
+    let mut units = [0u16; UNITS];
+    let mut done = 0;
+    while done < size {
+        let take = if size - done > CHUNK { CHUNK } else { size - done };
+        let data = unsafe { core::slice::from_raw_parts(bytes.add(done), take) };
+        let held = tail.load(Ordering::Acquire);
+        let (made, next) = convert(held, data, &mut units);
+        if made > 0 {
+            let mut error: isize = 0;
+            let (sent, all) = {
+                let mut write = |rest: &[u16]| {
+                    let mut written: u32 = 0;
+                    let ok = unsafe {
+                        let count = dword_len(rest.len());
+                        WriteConsoleW(handle, rest.as_ptr(), count, &mut written as *mut u32, null_mut())
+                    };
+                    if ok == 0 {
+                        error = fail();
+                        return None;
+                    }
+                    Some(written)
+                };
+                send_all(&units[..made], &mut write)
+            };
+            if !all {
+                if sent == 0 {
+                    if done == 0 {
+                        return if error != 0 { error } else { 0 };
+                    }
+                    return done as isize;
+                }
+                tail.store(next, Ordering::Release);
+                return (done + take) as isize;
+            }
+        }
+        tail.store(next, Ordering::Release);
+        done += take;
+    }
+    size as isize
+}
+
+/// `write` on a descriptor of 0 to 2, which `files::write` calls. Descriptor 0 is for reading: `EBADF`, as on Linux.
+#[partial]
+#[unconfined]
+pub unsafe fn stream_write(file: u32, bytes: *const u8, size: usize) -> isize {
+    if size == 0 {
+        return 0;
+    }
+    if file == 0 {
+        return -(EBADF as isize);
+    }
+    let size = if size > MOST { MOST } else { size };
+    let handle = match standard_handle(file) {
+        Some(handle) => handle,
+        None => return -(EBADF as isize),
+    };
+    if file == 1 && is_console(handle) {
+        return unsafe { write_console(handle, &OUT_TAIL, bytes, size) };
+    }
+    if file == 2 && is_console(handle) {
+        return unsafe { write_console(handle, &ERR_TAIL, bytes, size) };
+    }
+    unsafe { write_plain(handle, bytes, size) }
+}
+
+/// A read of a file, a pipe or `NUL`. Page `nf-fileapi-readfile`: a pipe whose writer has gone fails with
+/// `ERROR_BROKEN_PIPE`, and a read at the end of a file may fail with `ERROR_HANDLE_EOF`; both are the end of the
+/// input here (0). A synchronous read of 0 bytes with success is the end too.
+#[partial]
+#[unconfined]
+unsafe fn read_plain(handle: Handle, buffer: *mut u8, size: usize) -> isize {
+    let count = dword_len(size);
+    let mut got: u32 = 0;
+    let no_overlap: *mut Overlapped = null_mut();
+    let ok = unsafe { ReadFile(handle, buffer, count, &mut got as *mut u32, no_overlap) };
+    if ok == 0 {
+        let code = GetLastError();
+        if code == ERROR_BROKEN_PIPE || code == ERROR_HANDLE_EOF {
+            return 0;
+        }
+        return fail();
+    }
+    got as isize
+}
+
+/// One call of `ReadConsoleW`, with Ctrl-Z as a second end of the read (Rust's `read_u16s`). Gives the units read, or
+/// minus an errno. Ctrl-C and Ctrl-Break end the read with success, 0 units and `ERROR_OPERATION_ABORTED`: ask again.
+#[partial]
+#[unconfined]
+unsafe fn read_units(handle: Handle, buffer: *mut u16, count: usize) -> isize {
+    let mut control = ReadControl { length: 16, initial_chars: 0, wakeup_mask: CTRL_Z_MASK, control_key_state: 0 };
+    loop {
+        let mut got: u32 = 0;
+        SetLastError(0);
+        let ok = unsafe {
+            let control = &mut control as *mut ReadControl as *mut u8;
+            ReadConsoleW(handle, buffer, count as u32, &mut got as *mut u32, control)
+        };
+        if ok == 0 {
+            return fail();
+        }
+        if got == 0 && GetLastError() == ERROR_OPERATION_ABORTED {
+            continue;
+        }
+        return got as isize;
+    }
+}
+
+/// A read of the console as UTF-8 text. See `encode` for what is made of the units. A buffer of less than 4 bytes gets
+/// one character at a time through the 8 held bytes. Ctrl-Z ends the read like Ctrl-D on Linux: with text before it,
+/// the text; alone, a read of 0.
+#[partial]
+#[unconfined]
+unsafe fn read_console(handle: Handle, buffer: *mut u8, size: usize) -> isize {
+    loop {
+        let state = IN_STATE.load(Ordering::Acquire);
+        let held = (state & 0xFF) as usize;
+        let mut bytes = IN_BYTES.load(Ordering::Acquire);
+        if held > 0 {
+            let give = if size < held { size } else { held };
+            let mut at = 0;
+            while at < give {
+                unsafe { *buffer.add(at) = ((bytes >> (8 * at as u64)) & 0xFF) as u8 };
+                at += 1;
+            }
+            let left = held - give;
+            IN_BYTES.store(bytes >> (8 * give as u64), Ordering::Release);
+            IN_STATE.store((state & !0xFF) | left as u64, Ordering::Release);
+            return give as isize;
+        }
+        let mut surrogate = ((state >> 8) & 0xFFFF) as u16;
+        let mut skip_feed = (state >> 24) & 1 == 1;
+        let want = if size >= 4 {
+            let third = size / 3;
+            if third > READ_UNITS { READ_UNITS } else { third }
+        } else {
+            1
+        };
+        let mut units = [0u16; READ_UNITS + 2];
+        let mut front = 0;
+        if surrogate != 0 {
+            units[0] = surrogate;
+            front = 1;
+        }
+        let budget = if want == 1 && front == 1 { 2 } else { want };
+        let got = unsafe { read_units(handle, units.as_mut_ptr().add(front), budget - front) };
+        if got < 0 {
+            return got;
+        }
+        let mut have = front + got as usize;
+        let mut ended = false;
+        if got > 0 && units[have - 1] == CTRL_Z {
+            have -= 1;
+            ended = true;
+        }
+        if got == 0 {
+            ended = true;
+        }
+        let mut made = [0u8; READ_BYTES];
+        let produced = encode(&units[..have], &mut surrogate, &mut skip_feed, &mut made);
+        let mut word = (surrogate as u64) << 8;
+        if skip_feed {
+            word |= 1 << 24;
+        }
+        if produced == 0 {
+            IN_STATE.store(word, Ordering::Release);
+            if ended {
+                return 0;
+            }
+            continue;
+        }
+        let give = if size < produced { size } else { produced };
+        let mut at = 0;
+        while at < give {
+            unsafe { *buffer.add(at) = made[at] };
+            at += 1;
+        }
+        bytes = 0;
+        let mut rest = 0;
+        while give + rest < produced {
+            bytes |= (made[give + rest] as u64) << (8 * rest as u64);
+            rest += 1;
+        }
+        IN_BYTES.store(bytes, Ordering::Release);
+        IN_STATE.store(word | rest as u64, Ordering::Release);
+        return give as isize;
+    }
+}
+
+/// `read` on a descriptor of 0 to 2, which `files::read` calls.
+#[partial]
+#[unconfined]
+pub unsafe fn stream_read(file: u32, buffer: *mut u8, size: usize) -> isize {
+    if file != 0 {
+        return -(EBADF as isize);
+    }
+    if size == 0 {
+        return 0;
+    }
+    let handle = match standard_handle(file) {
+        Some(handle) => handle,
+        None => return -(EBADF as isize),
+    };
+    if is_console(handle) {
+        return unsafe { read_console(handle, buffer, size) };
+    }
+    unsafe { read_plain(handle, buffer, size) }
+}

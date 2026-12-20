@@ -671,42 +671,6 @@ mutual
   b (u1 x) = a x
 "#,
     ),
-    // (written for this test)
-    (
-        "match-mutual-functions-recurse-on-unrelated-types",
-        r#"data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data Bool : Type 0 where
-  true false : Bool
-
-mutual
-  f : ℕ → ℕ
-  f zero = zero
-  f (suc n) = f n
-
-  k : Bool → ℕ
-  k true = zero
-  k false = zero
-"#,
-    ),
-    // (fixtures/surface/reject/clauses/SeveralFunctionsOfAMutualBlockOnOneTypeInTwoUniverses.antt)
-    (
-        "mutual-functions-in-different-universes",
-        r#"data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
-
-mutual
-  size : ℕ → ℕ
-  size zero    = zero
-  size (suc n) = suc (size n)
-  Shape : ℕ → Type 0
-  Shape zero    = ℕ
-  Shape (suc n) = ℕ → Shape n
-"#,
-    ),
     // (fixtures/matches/R.21.2.11-call-in-a-case-of-elim)
     (
         "match-not-structural",
@@ -930,26 +894,6 @@ f (b1 b0) = b0
 f (b1 (b1 x)) = b1 (f x)
 "#,
     ),
-    // (written for this test)
-    (
-        "match-mutual-functions-differ-in-level-arguments",
-        r#"data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data L {ℓ} : Type ℓ where
-  n0 : L
-  c : L → L
-
-mutual
-  f : L {0} → ℕ
-  f n0 = zero
-  f (c t) = f t
-  g : L {1} → ℕ
-  g n0 = zero
-  g (c t) = g t
-"#,
-    ),
 ];
 
 /// The codes that no row draws, each with why.
@@ -1013,6 +957,18 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "match-internal-first-stop-asked-for-with-none",
         "a fault of antt's: no text is meant to draw it",
+    ),
+    (
+        "match-mutual-functions-recurse-on-unrelated-types",
+        "after #32's cut a block whose members do not call each other is split, each member admitted alone; a connected block trips NotStructural first; no text is known that draws it",
+    ),
+    (
+        "mutual-functions-in-different-universes",
+        "after #32's cut a block whose functions do not call each other is split, each admitted alone; no connected text is known that draws it",
+    ),
+    (
+        "match-mutual-functions-differ-in-level-arguments",
+        "after #32's cut a block whose members do not call each other is split, each admitted alone; no connected text is known that draws it",
     ),
 ];
 

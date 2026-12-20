@@ -1,0 +1,26 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+cargo-features = ["trim-paths"]
+
+[package]
+name = "rattle-host"
+edition = "2024"
+
+# The compiler's Rust half on Windows: antt and its facade as a DLL, which rattle.exe imports. build.ps1 lays this folder out.
+[lib]
+path = "host.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+antt-facade = { path = "facade-crate" }
+
+[workspace]
+exclude = ["antt"]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+trim-paths = "all"
+overflow-checks = true
+package.antt-appendvec.debug-assertions = true

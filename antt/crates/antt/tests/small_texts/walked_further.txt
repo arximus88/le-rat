@@ -10318,13 +10318,11 @@ r7xo pp qq = zero
     r7x (nd l r) = r7x l + r7x r
 
 mutual
-  -- rejected
   r8x : T2 → ℕ
   r8x lf = zero
   r8x (nd lf lf) = r8x lf
   r8x (nd l r) = r8x l + r8x r
 
-  -- rejected NotYetSupported
   r8xb : ℕ → ℕ
   r8xb zero = zero
   r8xb (suc n) = r8xb n
@@ -10394,13 +10392,11 @@ r18xo pp qq = zero
     r18x (nd l r) = zero
 
 mutual
-  -- rejected
   r19x : T2 → ℕ
   r19x lf = zero
   r19x (nd (nd lf lf) lf) = r19x lf
   r19x (nd l r) = zero
 
-  -- rejected NotYetSupported
   r19xb : ℕ → ℕ
   r19xb zero = zero
   r19xb (suc n) = r19xb n
@@ -10470,13 +10466,11 @@ r29xo pp qq = zero
     r29x n (vc m a (vc k b u)) = r29x _ (vc k b u)
 
 mutual
-  -- rejected
   r30x : (n : ℕ) → V2 ℕ n → ℕ
   r30x n vn = zero
   r30x n (vc m a vn) = a
   r30x n (vc m a (vc k b u)) = r30x _ (vc k b u)
 
-  -- rejected NotYetSupported
   r30xb : ℕ → ℕ
   r30xb zero = zero
   r30xb (suc n) = r30xb n
@@ -10552,13 +10546,13 @@ r40xo pp qq = zero
     r40x n (vc m a (vc k b u)) = r40x _ (vc _ _ _)
 
 mutual
-  -- rejected
+  -- rejected NotStructural
   r41x : (n : ℕ) → V2 ℕ n → ℕ
   r41x n vn = zero
   r41x n (vc m a vn) = a
   r41x n (vc m a (vc k b u)) = r41x _ (vc _ _ _)
 
-  -- rejected NotYetSupported
+  -- rejected
   r41xb : ℕ → ℕ
   r41xb zero = zero
   r41xb (suc n) = r41xb n
@@ -10629,13 +10623,11 @@ r51xo pp qq = zero
     r51x (vcons a (vcons {n = m} b u)) = r51x (vcons b u)
 
 mutual
-  -- rejected
   r52x : {n : ℕ} → Vec ℕ n → ℕ
   r52x vnil = zero
   r52x (vcons a vnil) = a
   r52x (vcons a (vcons {n = m} b u)) = r52x (vcons b u)
 
-  -- rejected NotYetSupported
   r52xb : ℕ → ℕ
   r52xb zero = zero
   r52xb (suc n) = r52xb n
@@ -10704,13 +10696,11 @@ r62xo pp qq = zero
     r62x (cons (cons a x) t) = cons a (r62x (cons x t))
 
 mutual
-  -- rejected NotStructural
   r63x : List (List ℕ) → List ℕ
   r63x nil = nil
   r63x (cons nil t) = r63x t
   r63x (cons (cons a x) t) = cons a (r63x (cons x t))
 
-  -- rejected
   r63xb : ℕ → ℕ
   r63xb zero = zero
   r63xb (suc n) = r63xb n
@@ -10779,13 +10769,11 @@ r73xo pp qq = zero
     r73x (suc m) pz2 = r73x m pz2
 
 mutual
-  -- rejected
   r74x : (x : ℕ) → DPa x → ℕ
   r74x x (ps2 v) = r74x x v
   r74x zero pz2 = zero
   r74x (suc m) pz2 = r74x m pz2
 
-  -- rejected NotYetSupported
   r74xb : ℕ → ℕ
   r74xb zero = zero
   r74xb (suc n) = r74xb n
@@ -10920,12 +10908,10 @@ r95xo pp qq = zero
     r95x x (ds2 v) = r95x x v
 
 mutual
-  -- rejected
   r96x : (x : ℕ) → DX x → ℕ
   r96x x dz = zero
   r96x x (ds2 v) = r96x x v
 
-  -- rejected NotYetSupported
   r96xb : ℕ → ℕ
   r96xb zero = zero
   r96xb (suc n) = r96xb n
@@ -10984,12 +10970,10 @@ r106xo pp qq = zero
     r106x x (ds2 v) = r106x x v
 
 mutual
-  -- rejected
   r107x : (x : ℕ) → DX (suc x) → ℕ
   r107x x dz = zero
   r107x x (ds2 v) = r107x x v
 
-  -- rejected NotYetSupported
   r107xb : ℕ → ℕ
   r107xb zero = zero
   r107xb (suc n) = r107xb n
@@ -11055,12 +11039,12 @@ r117xo pp qq = zero
     r117x k x (ds2 v) = r117x k x v
 
 mutual
-  -- rejected
+  -- rejected NotStructural
   r118x : (k : ℕ → ℕ) (x : ℕ) → DX (k x) → ℕ
   r118x k x dz = zero
   r118x k x (ds2 v) = r118x k x v
 
-  -- rejected NotYetSupported
+  -- rejected
   r118xb : ℕ → ℕ
   r118xb zero = zero
   r118xb (suc n) = r118xb n
@@ -11128,12 +11112,12 @@ r128xo pp qq = zero
     r128x a (as2 n v) = r128x a v
 
 mutual
-  -- rejected
+  -- rejected NotStructural
   r129x : (a : ℕ) → DA a a → ℕ
   r129x a (az n) = zero
   r129x a (as2 n v) = r129x a v
 
-  -- rejected NotYetSupported
+  -- rejected
   r129xb : ℕ → ℕ
   r129xb zero = zero
   r129xb (suc n) = r129xb n
@@ -11194,12 +11178,10 @@ r139xo pp qq = zero
     r139x a b (as2 n v) = r139x a b v
 
 mutual
-  -- rejected
   r140x : (a b : ℕ) → DA a b → ℕ
   r140x a b (az n) = zero
   r140x a b (as2 n v) = r140x a b v
 
-  -- rejected NotYetSupported
   r140xb : ℕ → ℕ
   r140xb zero = zero
   r140xb (suc n) = r140xb n
@@ -11265,12 +11247,12 @@ r150xo pp qq = zero
     r150x b a (as2 n v) = r150x b a v
 
 mutual
-  -- rejected
+  -- rejected NotStructural
   r151x : (b a : ℕ) → DA a b → ℕ
   r151x b a (az n) = zero
   r151x b a (as2 n v) = r151x b a v
 
-  -- rejected NotYetSupported
+  -- rejected
   r151xb : ℕ → ℕ
   r151xb zero = zero
   r151xb (suc n) = r151xb n
@@ -11331,12 +11313,10 @@ r161xo pp qq = zero
     r161x n h (os2 m g v) = r161x n h v
 
 mutual
-  -- rejected
   r162x : (n : ℕ) (h : (m : ℕ) → Vec ℕ m → Unit {0}) → DO n (h n) → ℕ
   r162x n h (oz m g) = zero
   r162x n h (os2 m g v) = r162x n h v
 
-  -- rejected NotYetSupported
   r162xb : ℕ → ℕ
   r162xb zero = zero
   r162xb (suc n) = r162xb n
@@ -11388,11 +11368,9 @@ r172xo pp qq = zero
     r172x A r P f a (acc x h) = f a (λ y p. r172x A r P f y (h y p))
 
 mutual
-  -- rejected
   r173x : (A : Type 0) (r : A → A → Type 0) (P : A → Type 0) → ((x : A) → ((y : A) → r y x → P y) → P x) → (a : A) → Acc A r a → P a
   r173x A r P f a (acc x h) = f a (λ y p. r173x A r P f y (h y p))
 
-  -- rejected NotYetSupported
   r173xb : ℕ → ℕ
   r173xb zero = zero
   r173xb (suc n) = r173xb n
@@ -11448,12 +11426,10 @@ r183xo pp qq = zero
     r183x P n b (suc k) = r183x (λ _. ℕ) n zero k
 
 mutual
-  -- rejected
   r184x : (P : ℕ → Type 0) (n : ℕ) → P n → ℕ → ℕ
   r184x P n b zero = zero
   r184x P n b (suc k) = r184x (λ _. ℕ) n zero k
 
-  -- rejected TypeMismatch
   r184xb : ℕ → ℕ
   r184xb zero = zero
   r184xb (suc n) = r184xb n
@@ -11512,12 +11488,10 @@ r194xo pp qq = zero
     r194x u s k = zero
 
 mutual
-  -- rejected
   r195x : (u : Bool) → Sel u → ℕ → ℕ
   r195x true true (suc k) = r195x true false k
   r195x u s k = zero
 
-  -- rejected NotYetSupported
   r195xb : ℕ → ℕ
   r195xb zero = zero
   r195xb (suc n) = r195xb n
@@ -11667,7 +11641,6 @@ r216xo pp qq = zero
     r216x (loop i) (ww (suc n)) x = r216x (loop i) (ww n) (suc x)
 
 mutual
-  -- rejected
   r217x : S1 → WW → ℕ → ℕ
   r217x base we x = x
   r217x base (ww zero) x = x
@@ -11676,7 +11649,6 @@ mutual
   r217x (loop i) (ww zero) x = x
   r217x (loop i) (ww (suc n)) x = r217x (loop i) (ww n) (suc x)
 
-  -- rejected NotYetSupported
   r217xb : ℕ → ℕ
   r217xb zero = zero
   r217xb (suc n) = r217xb n
@@ -11782,7 +11754,7 @@ r227xo pp qq = zero
     r227x x (loop i) (ww (suc n)) = r227x (suc x) (loop i) (ww n)
 
 mutual
-  -- rejected
+  -- rejected NotStructural
   r228x : ℕ → S1 → WW → ℕ
   r228x x base we = x
   r228x x base (ww zero) = x
@@ -11791,7 +11763,7 @@ mutual
   r228x x (loop i) (ww zero) = x
   r228x x (loop i) (ww (suc n)) = r228x (suc x) (loop i) (ww n)
 
-  -- rejected NotYetSupported
+  -- rejected
   r228xb : ℕ → ℕ
   r228xb zero = zero
   r228xb (suc n) = r228xb n
@@ -11871,13 +11843,11 @@ r238xo pp qq = zero
     r238x x (ww (suc n)) = suc (r238x x (ww n))
 
 mutual
-  -- rejected NotStructural
   r239x : Su Bool → WW → ℕ
   r239x x we = zero
   r239x x (ww zero) = zero
   r239x x (ww (suc n)) = suc (r239x x (ww n))
 
-  -- rejected
   r239xb : ℕ → ℕ
   r239xb zero = zero
   r239xb (suc n) = r239xb n
@@ -11960,7 +11930,6 @@ r249xo pp qq = zero
     r249x (zz i) a = a
 
 mutual
-  -- rejected NotStructural
   r250x : Z → ℕ → ℕ
   r250x (pos zero) a = a
   r250x (pos (suc n)) a = r250x (pos n) (suc a)
@@ -11968,7 +11937,6 @@ mutual
   r250x (neg (suc n)) a = r250x (neg n) (suc a)
   r250x (zz i) a = a
 
-  -- rejected
   r250xb : ℕ → ℕ
   r250xb zero = zero
   r250xb (suc n) = r250xb n
@@ -12036,12 +12004,10 @@ r260xo pp qq = zero
     r260x (sq x y i) = sq (r260x x) (r260x y) i
 
 mutual
-  -- rejected
   r261x : Tr → Tr
   r261x (inc n) = inc (suc n)
   r261x (sq x y i) = sq (r261x x) (r261x y) i
 
-  -- rejected NotYetSupported
   r261xb : ℕ → ℕ
   r261xb zero = zero
   r261xb (suc n) = r261xb n
@@ -12114,13 +12080,13 @@ r271xo pp qq = zero
     r271x (sq (sq a b j) y i) = sq (sq (r271x a) (r271x b) j) (r271x y) i
 
 mutual
-  -- rejected
+  -- rejected NotStructural
   r272x : Tr → Tr
   r272x (inc n) = inc n
   r272x (sq (inc n) y i) = sq (inc n) (r272x y) i
   r272x (sq (sq a b j) y i) = sq (sq (r272x a) (r272x b) j) (r272x y) i
 
-  -- rejected NotYetSupported
+  -- rejected
   r272xb : ℕ → ℕ
   r272xb zero = zero
   r272xb (suc n) = r272xb n
@@ -12198,14 +12164,12 @@ r282xo pp qq = zero
     r282x c (ap2 m t u) = r282x c t + r282x c u
 
 mutual
-  -- rejected
   r283x : (c : ℕ) → Tm (suc c) → ℕ
   r283x c (var n) = n
   r283x zero (wk m t) = zero
   r283x (suc c) (wk m t) = r283x c t
   r283x c (ap2 m t u) = r283x c t + r283x c u
 
-  -- rejected NotYetSupported
   r283xb : ℕ → ℕ
   r283xb zero = zero
   r283xb (suc n) = r283xb n
@@ -12270,12 +12234,10 @@ r293xo pp qq = zero
     r293x (ls p) (ls q) = ls (r293x p q)
 
 mutual
-  -- rejected
   r294x : {m n k : ℕ} → Le m n → Le n k → Le m k
   r294x lz q = lz
   r294x (ls p) (ls q) = ls (r294x p q)
 
-  -- rejected NotYetSupported
   r294xb : ℕ → ℕ
   r294xb zero = zero
   r294xb (suc n) = r294xb n
@@ -12334,12 +12296,10 @@ r304xo pp qq = zero
     r304x P {l = cons x l} a = suc (r304x P (tl a))
 
 mutual
-  -- rejected
   r305x : (P : ℕ → Type 0) {l : List ℕ} → All P l → ℕ
   r305x P {l = nil} a = zero
   r305x P {l = cons x l} a = suc (r305x P (tl a))
 
-  -- rejected NotYetSupported
   r305xb : ℕ → ℕ
   r305xb zero = zero
   r305xb (suc n) = r305xb n
@@ -12398,12 +12358,10 @@ r315xo pp qq = zero
     r315x P (cons x l) a = suc (r315x P _ (tl a))
 
 mutual
-  -- rejected
   r316x : (P : ℕ → Type 0) (l : List ℕ) → All P l → ℕ
   r316x P nil a = zero
   r316x P (cons x l) a = suc (r316x P _ (tl a))
 
-  -- rejected NotYetSupported
   r316xb : ℕ → ℕ
   r316xb zero = zero
   r316xb (suc n) = r316xb n
@@ -12462,12 +12420,10 @@ r326xo pp qq = zero
     r326x P (cons x l) a = suc (r326x _ _ (tl a))
 
 mutual
-  -- rejected
   r327x : (P : ℕ → Type 0) (l : List ℕ) → All P l → ℕ
   r327x P nil a = zero
   r327x P (cons x l) a = suc (r327x _ _ (tl a))
 
-  -- rejected NotYetSupported
   r327xb : ℕ → ℕ
   r327xb zero = zero
   r327xb (suc n) = r327xb n
@@ -12533,12 +12489,12 @@ r337xo pp qq = zero
     r337x P (cons x l) a = suc (r337x P _ a)
 
 mutual
-  -- rejected
+  -- rejected NotStructural
   r338x : (P : ℕ → Type 0) (l : List ℕ) → All P l → ℕ
   r338x P nil a = zero
   r338x P (cons x l) a = suc (r338x P _ a)
 
-  -- rejected NotYetSupported
+  -- rejected
   r338xb : ℕ → ℕ
   r338xb zero = zero
   r338xb (suc n) = r338xb n
@@ -12791,10 +12747,12 @@ r381xo pp qq = zero
     r381x m (suc n) d = r381x _ n (mk (dbl m))
 
 mutual
+  -- rejected NotStructural
   r382x : (m n : ℕ) → D m → ℕ
   r382x m zero d = zero
   r382x m (suc n) d = r382x _ n (mk (dbl m))
 
+  -- rejected
   r382xb : ℕ → ℕ
   r382xb zero = zero
   r382xb (suc n) = r382xb n
@@ -13541,12 +13499,10 @@ r502xo pp qq = zero
     r502x m (suc n) = elim m [ zero ↦ zero | suc k ↦ r502x m n ]
 
 mutual
-  -- rejected ScrutineeInCase
   r503x : (m : ℕ) → ℕ → ℕ
   r503x m zero = m
   r503x m (suc n) = elim m [ zero ↦ zero | suc k ↦ r503x m n ]
 
-  -- rejected
   r503xb : ℕ → ℕ
   r503xb zero = zero
   r503xb (suc n) = r503xb n
@@ -13937,12 +13893,10 @@ r568xo pp qq = zero
     r568x (suc n) φ = r568x n φ
 
 mutual
-  -- rejected NotYetSupported
   r569x : (n : ℕ) (φ : 𝔽) → ℕ
   r569x zero φ = zero
   r569x (suc n) φ = r569x n φ
 
-  -- rejected
   r569xb : ℕ → ℕ
   r569xb zero = zero
   r569xb (suc n) = r569xb n
@@ -14008,7 +13962,7 @@ r579xo pp qq = zero
     r579x φ (suc n) = r579x (φ ∧ φ) n
 
 mutual
-  -- rejected NotYetSupported
+  -- rejected NotStructural
   r580x : (φ : 𝔽) → ℕ → ℕ
   r580x φ zero = zero
   r580x φ (suc n) = r580x (φ ∧ φ) n
@@ -14081,7 +14035,7 @@ r590xo pp qq = zero
     r590x φ (suc n) i = r590x (i = 0) n i
 
 mutual
-  -- rejected NotYetSupported
+  -- rejected NotStructural
   r591x : (φ : 𝔽) → ℕ → 𝕀 → ℕ
   r591x φ zero i = zero
   r591x φ (suc n) i = r591x (i = 0) n i
@@ -14147,12 +14101,10 @@ r601xo pp qq = zero
     r601x (suc n) A = r601x n (A × A)
 
 mutual
-  -- rejected
   r602x : ℕ → Type 0 → Type 0
   r602x zero A = A
   r602x (suc n) A = r602x n (A × A)
 
-  -- rejected TypeMismatch
   r602xb : ℕ → ℕ
   r602xb zero = zero
   r602xb (suc n) = r602xb n
@@ -14714,12 +14666,10 @@ mutual
   r691xb i (suc n) = r691x i n
 
 mutual
-  -- rejected
   r692x : ℕ → Bool
   r692x zero = true
   r692x (suc n) = true
 
-  -- rejected TypeMismatch
   r692xb : ℕ → Type 0
   r692xb zero = ℕ
   r692xb (suc n) = r692xb n

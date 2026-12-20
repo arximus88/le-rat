@@ -1,0 +1,25 @@
+// argprint.rt: prints argc and each argument as code points in hex, in the format of ref_args.c, so that
+// `drive.exe argprint.exe cases.txt` can be compared with the C runtime's answers (expected_c.txt).
+fn main() {
+    let arguments: Vec<String> = std::env::args().collect();
+    say(&format!("argc={}\n", arguments.len()));
+    let mut index = 0;
+    for argument in &arguments {
+        say(&format!("  {}:", index));
+        for letter in argument.chars() {
+            say(&format!(" {:04X}", letter as u32));
+        }
+        say("\n");
+        index += 1;
+    }
+}
+
+/// Writes to standard output with `WriteFile` itself, since `println!` needs the streams of the Windows layer, which
+/// are another step.
+fn say(text: &str) {
+    use std::os::windows::kernel32::{GetStdHandle, WriteFile};
+    let mut written: u32 = 0;
+    unsafe {
+        WriteFile(GetStdHandle(0xFFFF_FFF5), text.as_ptr(), text.len() as u32, &mut written, core::ptr::null_mut());
+    }
+}

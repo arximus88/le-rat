@@ -1,16 +1,16 @@
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `head` does with the request heads in `stack/http/heads.txt`, where the parser of the `http` crate is held to the
+-- What `request` does with the request heads in `stack/http/heads.txt`, where the parser of the `http` crate is held to the
 -- same list. Written by `stack/http/heads.py --write`, so do not edit it.
 
-from RattleHttp.Reading use computes, head
+from RattleHttp.Requests use computes, request
 from std.List use [], ◌++◌, ◌∷◌
 from std.Option use none, some
 from std.Path use refl, ◌≡◌
 from text.TextBytes use bytes
 
 -- line 19 of heads.txt
-case_19 : head (bytes "GET /hello.txt HTTP/1.1\r\nUser-Agent: curl/7.64.1\r\nHost: www.example.com\r\n\r\n") ≡ some
+case_19 : request (bytes "GET /hello.txt HTTP/1.1\r\nUser-Agent: curl/7.64.1\r\nHost: www.example.com\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "/hello.txt";
@@ -26,7 +26,7 @@ unfolding computes
 case_19 = refl
 
 -- line 20 of heads.txt
-case_20 : head (bytes "GET /a?x=1 HTTP/1.0\r\n\r\n") ≡ some
+case_20 : request (bytes "GET /a?x=1 HTTP/1.0\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "/a?x=1";
@@ -39,13 +39,14 @@ unfolding computes
 case_20 = refl
 
 -- line 21 of heads.txt
-case_21 : head (bytes "PUT /a HTTP/1.1\r\nA: \t b  c \t\r\nD:\r\nE:  \t\r\n\r\n") ≡ some
+case_21 : request (bytes "PUT /a HTTP/1.1\r\nHost: a\r\nA: \t b  c \t\r\nD:\r\nE:  \t\r\n\r\n") ≡ some
         (record {
           method = bytes "PUT";
           target = bytes "/a";
           major = 1;
           minor = 1;
           fields = [
+            record { name = bytes "Host"; value = bytes "a" },
             record { name = bytes "A"; value = bytes "b  c" },
             record { name = bytes "D"; value = bytes "" },
             record { name = bytes "E"; value = bytes "" },
@@ -56,7 +57,7 @@ unfolding computes
 case_21 = refl
 
 -- line 22 of heads.txt
-case_22 : head (bytes "get /a HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
+case_22 : request (bytes "get /a HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "get";
           target = bytes "/a";
@@ -71,13 +72,14 @@ unfolding computes
 case_22 = refl
 
 -- line 23 of heads.txt
-case_23 : head (bytes "M-SEARCH /a HTTP/1.1\r\nX_y-1.2: v\r\na:b:c\r\n\r\n") ≡ some
+case_23 : request (bytes "M-SEARCH /a HTTP/1.1\r\nHost: a\r\nX_y-1.2: v\r\na:b:c\r\n\r\n") ≡ some
         (record {
           method = bytes "M-SEARCH";
           target = bytes "/a";
           major = 1;
           minor = 1;
           fields = [
+            record { name = bytes "Host"; value = bytes "a" },
             record { name = bytes "X_y-1.2"; value = bytes "v" },
             record { name = bytes "a"; value = bytes "b:c" },
           ];
@@ -87,7 +89,7 @@ unfolding computes
 case_23 = refl
 
 -- line 24 of heads.txt
-case_24 : head (bytes "GET /a#b HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
+case_24 : request (bytes "GET /a#b HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "/a#b";
@@ -102,7 +104,7 @@ unfolding computes
 case_24 = refl
 
 -- line 25 of heads.txt
-case_25 : head (bytes "GET /a HTTP/1.1\r\nHost: a\r\nX: " ++ [ 195, 169 ] ++ bytes "\r\n\r\n") ≡ some
+case_25 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nX: " ++ [ 195, 169 ] ++ bytes "\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "/a";
@@ -118,7 +120,7 @@ unfolding computes
 case_25 = refl
 
 -- line 26 of heads.txt
-case_26 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 2\r\ncontent-length: 2\r\n\r\n") ≡ some
+case_26 : request (bytes "POST /a HTTP/1.1\r\nContent-Length: 2\r\ncontent-length: 2\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -127,6 +129,7 @@ case_26 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 2\r\ncontent-length: 
           fields = [
             record { name = bytes "Content-Length"; value = bytes "2" },
             record { name = bytes "content-length"; value = bytes "2" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
@@ -134,7 +137,7 @@ unfolding computes
 case_26 = refl
 
 -- line 27 of heads.txt
-case_27 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 007\r\n\r\n") ≡ some
+case_27 : request (bytes "POST /a HTTP/1.1\r\nContent-Length: 007\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -142,6 +145,7 @@ case_27 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 007\r\n\r\n") ≡ som
           minor = 1;
           fields = [
             record { name = bytes "Content-Length"; value = bytes "007" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
@@ -149,7 +153,7 @@ unfolding computes
 case_27 = refl
 
 -- line 28 of heads.txt
-case_28 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 01\r\n\r\n") ≡ some
+case_28 : request (bytes "POST /a HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 01\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -158,6 +162,7 @@ case_28 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 
           fields = [
             record { name = bytes "Content-Length"; value = bytes "1" },
             record { name = bytes "Content-Length"; value = bytes "01" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
@@ -165,36 +170,352 @@ unfolding computes
 case_28 = refl
 
 -- line 31 of heads.txt
-case_31 : head (bytes "GET /a HTTP/1.1\r\n\r\n") ≡ some
-        (record {
-          method = bytes "GET";
-          target = bytes "/a";
-          major = 1;
-          minor = 1;
-          fields = [];
-        },
-          [])
+case_31 : request (bytes "GET /a HTTP/1.1\r\n\r\n") ≡ none
 unfolding computes
 case_31 = refl
 
 -- line 32 of heads.txt
-case_32 : head (bytes "GET /a HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n") ≡ some
+case_32 : request (bytes "GET /a HTTP/1.1\r\nX-Host: a\r\nHostile: a\r\n\r\n") ≡ none
+unfolding computes
+case_32 = refl
+
+-- line 33 of heads.txt
+case_33 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n") ≡ none
+unfolding computes
+case_33 = refl
+
+-- line 34 of heads.txt
+case_34 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nhost: a\r\n\r\n") ≡ none
+unfolding computes
+case_34 = refl
+
+-- line 35 of heads.txt
+case_35 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nX: y\r\nHOST: a\r\n\r\n") ≡ none
+unfolding computes
+case_35 = refl
+
+-- line 36 of heads.txt
+case_36 : request (bytes "GET /a HTTP/1.0\r\nHost: a\r\nHost: a\r\n\r\n") ≡ none
+unfolding computes
+case_36 = refl
+
+-- line 37 of heads.txt
+case_37 : request (bytes "GET http://a/b HTTP/1.1\r\n\r\n") ≡ none
+unfolding computes
+case_37 = refl
+
+-- line 38 of heads.txt
+case_38 : request (bytes "GET /a HTTP/1.0\r\nHost: a\r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 0;
+          fields = [
+            record { name = bytes "Host"; value = bytes "a" },
+          ];
+        },
+          [])
+unfolding computes
+case_38 = refl
+
+-- line 39 of heads.txt
+case_39 : request (bytes "GET /a HTTP/1.1\r\nhOsT: a\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "/a";
           major = 1;
           minor = 1;
           fields = [
-            record { name = bytes "Host"; value = bytes "a" },
-            record { name = bytes "Host"; value = bytes "b" },
+            record { name = bytes "hOsT"; value = bytes "a" },
           ];
         },
           [])
 unfolding computes
-case_32 = refl
+case_39 = refl
 
--- line 35 of heads.txt
-case_35 : head (bytes "OPTIONS * HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
+-- line 42 of heads.txt
+case_42 : request (bytes "GET /a HTTP/1.1\r\nHost:\r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 1;
+          fields = [
+            record { name = bytes "Host"; value = bytes "" },
+          ];
+        },
+          [])
+unfolding computes
+case_42 = refl
+
+-- line 43 of heads.txt
+case_43 : request (bytes "GET /a HTTP/1.1\r\nHost: \t \r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 1;
+          fields = [
+            record { name = bytes "Host"; value = bytes "" },
+          ];
+        },
+          [])
+unfolding computes
+case_43 = refl
+
+-- line 44 of heads.txt
+case_44 : request (bytes "GET /a HTTP/1.1\r\nHost:   www.Example-1.test  \r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 1;
+          fields = [
+            record { name = bytes "Host"; value = bytes "www.Example-1.test" },
+          ];
+        },
+          [])
+unfolding computes
+case_44 = refl
+
+-- line 45 of heads.txt
+case_45 : request (bytes "GET /a HTTP/1.1\r\nHost: a:8080\r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 1;
+          fields = [
+            record { name = bytes "Host"; value = bytes "a:8080" },
+          ];
+        },
+          [])
+unfolding computes
+case_45 = refl
+
+-- line 46 of heads.txt
+case_46 : request (bytes "GET /a HTTP/1.1\r\nHost: a:\r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 1;
+          fields = [
+            record { name = bytes "Host"; value = bytes "a:" },
+          ];
+        },
+          [])
+unfolding computes
+case_46 = refl
+
+-- line 47 of heads.txt
+case_47 : request (bytes "GET /a HTTP/1.1\r\nHost: :80\r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 1;
+          fields = [
+            record { name = bytes "Host"; value = bytes ":80" },
+          ];
+        },
+          [])
+unfolding computes
+case_47 = refl
+
+-- line 48 of heads.txt
+case_48 : request (bytes "GET /a HTTP/1.1\r\nHost: 127.0.0.1:80\r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 1;
+          fields = [
+            record { name = bytes "Host"; value = bytes "127.0.0.1:80" },
+          ];
+        },
+          [])
+unfolding computes
+case_48 = refl
+
+-- line 49 of heads.txt
+case_49 : request (bytes "GET /a HTTP/1.1\r\nHost: x_y.z~w\r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 1;
+          fields = [
+            record { name = bytes "Host"; value = bytes "x_y.z~w" },
+          ];
+        },
+          [])
+unfolding computes
+case_49 = refl
+
+-- line 50 of heads.txt
+case_50 : request (bytes "GET /a HTTP/1.1\r\nHost: [::1]\r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 1;
+          fields = [
+            record { name = bytes "Host"; value = bytes "[::1]" },
+          ];
+        },
+          [])
+unfolding computes
+case_50 = refl
+
+-- line 51 of heads.txt
+case_51 : request (bytes "GET /a HTTP/1.1\r\nHost: [2001:DB8::ff00:42:8329]:443\r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 1;
+          fields = [
+            record { name = bytes "Host"; value = bytes "[2001:DB8::ff00:42:8329]:443" },
+          ];
+        },
+          [])
+unfolding computes
+case_51 = refl
+
+-- line 52 of heads.txt
+case_52 : request (bytes "GET /a HTTP/1.1\r\nHost: [::ffff:192.0.2.1]\r\n\r\n") ≡ some
+        (record {
+          method = bytes "GET";
+          target = bytes "/a";
+          major = 1;
+          minor = 1;
+          fields = [
+            record { name = bytes "Host"; value = bytes "[::ffff:192.0.2.1]" },
+          ];
+        },
+          [])
+unfolding computes
+case_52 = refl
+
+-- line 53 of heads.txt
+case_53 : request (bytes "GET /a HTTP/1.1\r\nHost: a b\r\n\r\n") ≡ none
+unfolding computes
+case_53 = refl
+
+-- line 54 of heads.txt
+case_54 : request (bytes "GET /a HTTP/1.1\r\nHost: a@b\r\n\r\n") ≡ none
+unfolding computes
+case_54 = refl
+
+-- line 55 of heads.txt
+case_55 : request (bytes "GET /a HTTP/1.1\r\nHost: a/b\r\n\r\n") ≡ none
+unfolding computes
+case_55 = refl
+
+-- line 56 of heads.txt
+case_56 : request (bytes "GET /a HTTP/1.1\r\nHost: a?b\r\n\r\n") ≡ none
+unfolding computes
+case_56 = refl
+
+-- line 57 of heads.txt
+case_57 : request (bytes "GET /a HTTP/1.1\r\nHost: a#b\r\n\r\n") ≡ none
+unfolding computes
+case_57 = refl
+
+-- line 58 of heads.txt
+case_58 : request (bytes "GET /a HTTP/1.1\r\nHost: http://a\r\n\r\n") ≡ none
+unfolding computes
+case_58 = refl
+
+-- line 59 of heads.txt
+case_59 : request (bytes "GET /a HTTP/1.1\r\nHost: a,b\r\n\r\n") ≡ none
+unfolding computes
+case_59 = refl
+
+-- line 60 of heads.txt
+case_60 : request (bytes "GET /a HTTP/1.1\r\nHost: a;b\r\n\r\n") ≡ none
+unfolding computes
+case_60 = refl
+
+-- line 61 of heads.txt
+case_61 : request (bytes "GET /a HTTP/1.1\r\nHost: a%41\r\n\r\n") ≡ none
+unfolding computes
+case_61 = refl
+
+-- line 62 of heads.txt
+case_62 : request (bytes "GET /a HTTP/1.1\r\nHost: a:b\r\n\r\n") ≡ none
+unfolding computes
+case_62 = refl
+
+-- line 63 of heads.txt
+case_63 : request (bytes "GET /a HTTP/1.1\r\nHost: a:80x\r\n\r\n") ≡ none
+unfolding computes
+case_63 = refl
+
+-- line 64 of heads.txt
+case_64 : request (bytes "GET /a HTTP/1.1\r\nHost: a:80:80\r\n\r\n") ≡ none
+unfolding computes
+case_64 = refl
+
+-- line 65 of heads.txt
+case_65 : request (bytes "GET /a HTTP/1.1\r\nHost: a:-1\r\n\r\n") ≡ none
+unfolding computes
+case_65 = refl
+
+-- line 66 of heads.txt
+case_66 : request (bytes "GET /a HTTP/1.1\r\nHost: " ++ [ 195, 169 ] ++ bytes "\r\n\r\n") ≡ none
+unfolding computes
+case_66 = refl
+
+-- line 67 of heads.txt
+case_67 : request (bytes "GET /a HTTP/1.1\r\nHost: [::1\r\n\r\n") ≡ none
+unfolding computes
+case_67 = refl
+
+-- line 68 of heads.txt
+case_68 : request (bytes "GET /a HTTP/1.1\r\nHost: ::1]\r\n\r\n") ≡ none
+unfolding computes
+case_68 = refl
+
+-- line 69 of heads.txt
+case_69 : request (bytes "GET /a HTTP/1.1\r\nHost: []\r\n\r\n") ≡ none
+unfolding computes
+case_69 = refl
+
+-- line 70 of heads.txt
+case_70 : request (bytes "GET /a HTTP/1.1\r\nHost: [::1]x\r\n\r\n") ≡ none
+unfolding computes
+case_70 = refl
+
+-- line 71 of heads.txt
+case_71 : request (bytes "GET /a HTTP/1.1\r\nHost: [::1]:x\r\n\r\n") ≡ none
+unfolding computes
+case_71 = refl
+
+-- line 72 of heads.txt
+case_72 : request (bytes "GET /a HTTP/1.1\r\nHost: [::1] :80\r\n\r\n") ≡ none
+unfolding computes
+case_72 = refl
+
+-- line 73 of heads.txt
+case_73 : request (bytes "GET /a HTTP/1.1\r\nHost: [g::1]\r\n\r\n") ≡ none
+unfolding computes
+case_73 = refl
+
+-- line 74 of heads.txt
+case_74 : request (bytes "GET /a HTTP/1.1\r\nHost: [v1.x]\r\n\r\n") ≡ none
+unfolding computes
+case_74 = refl
+
+-- line 75 of heads.txt
+case_75 : request (bytes "GET /a HTTP/1.0\r\nHost: a b\r\n\r\n") ≡ none
+unfolding computes
+case_75 = refl
+
+-- line 78 of heads.txt
+case_78 : request (bytes "OPTIONS * HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "OPTIONS";
           target = bytes "*";
@@ -206,10 +527,10 @@ case_35 : head (bytes "OPTIONS * HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
         },
           [])
 unfolding computes
-case_35 = refl
+case_78 = refl
 
--- line 36 of heads.txt
-case_36 : head (bytes "GET http://a/b HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
+-- line 79 of heads.txt
+case_79 : request (bytes "GET http://a/b HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "http://a/b";
@@ -221,10 +542,10 @@ case_36 : head (bytes "GET http://a/b HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
         },
           [])
 unfolding computes
-case_36 = refl
+case_79 = refl
 
--- line 37 of heads.txt
-case_37 : head (bytes "CONNECT a:80 HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
+-- line 80 of heads.txt
+case_80 : request (bytes "CONNECT a:80 HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "CONNECT";
           target = bytes "a:80";
@@ -236,10 +557,10 @@ case_37 : head (bytes "CONNECT a:80 HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
         },
           [])
 unfolding computes
-case_37 = refl
+case_80 = refl
 
--- line 38 of heads.txt
-case_38 : head (bytes "GET a HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
+-- line 81 of heads.txt
+case_81 : request (bytes "GET a HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "a";
@@ -251,10 +572,10 @@ case_38 : head (bytes "GET a HTTP/1.1\r\nHost: a\r\n\r\n") ≡ some
         },
           [])
 unfolding computes
-case_38 = refl
+case_81 = refl
 
--- line 39 of heads.txt
-case_39 : head (bytes "GET /a HTTP/2.0\r\nHost: a\r\n\r\n") ≡ some
+-- line 82 of heads.txt
+case_82 : request (bytes "GET /a HTTP/2.0\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "/a";
@@ -266,10 +587,10 @@ case_39 : head (bytes "GET /a HTTP/2.0\r\nHost: a\r\n\r\n") ≡ some
         },
           [])
 unfolding computes
-case_39 = refl
+case_82 = refl
 
--- line 40 of heads.txt
-case_40 : head (bytes "GET /a HTTP/0.9\r\n\r\n") ≡ some
+-- line 83 of heads.txt
+case_83 : request (bytes "GET /a HTTP/0.9\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "/a";
@@ -279,10 +600,10 @@ case_40 : head (bytes "GET /a HTTP/0.9\r\n\r\n") ≡ some
         },
           [])
 unfolding computes
-case_40 = refl
+case_83 = refl
 
--- line 41 of heads.txt
-case_41 : head (bytes "GET /a HTTP/1.2\r\nHost: a\r\n\r\n") ≡ some
+-- line 84 of heads.txt
+case_84 : request (bytes "GET /a HTTP/1.2\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "/a";
@@ -294,10 +615,10 @@ case_41 : head (bytes "GET /a HTTP/1.2\r\nHost: a\r\n\r\n") ≡ some
         },
           [])
 unfolding computes
-case_41 = refl
+case_84 = refl
 
--- line 44 of heads.txt
-case_44 : head (bytes "GET /a HTTP/1.1\r\nHost: a\r\nX: a" ++ [ 255 ] ++ bytes "b\r\n\r\n") ≡ some
+-- line 87 of heads.txt
+case_87 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nX: a" ++ [ 255 ] ++ bytes "b\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "/a";
@@ -310,10 +631,10 @@ case_44 : head (bytes "GET /a HTTP/1.1\r\nHost: a\r\nX: a" ++ [ 255 ] ++ bytes "
         },
           [])
 unfolding computes
-case_44 = refl
+case_87 = refl
 
--- line 45 of heads.txt
-case_45 : head (bytes "GET /a HTTP/1.1\r\nHost: a\r\nX: " ++ [ 128 ] ++ bytes "\r\n\r\n") ≡ some
+-- line 88 of heads.txt
+case_88 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nX: " ++ [ 128 ] ++ bytes "\r\n\r\n") ≡ some
         (record {
           method = bytes "GET";
           target = bytes "/a";
@@ -326,10 +647,10 @@ case_45 : head (bytes "GET /a HTTP/1.1\r\nHost: a\r\nX: " ++ [ 128 ] ++ bytes "\
         },
           [])
 unfolding computes
-case_45 = refl
+case_88 = refl
 
--- line 48 of heads.txt
-case_48 : head (bytes "POST /a HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n") ≡ some
+-- line 91 of heads.txt
+case_91 : request (bytes "POST /a HTTP/1.1\r\nTransfer-Encoding: chunked\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -337,14 +658,15 @@ case_48 : head (bytes "POST /a HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n") 
           minor = 1;
           fields = [
             record { name = bytes "Transfer-Encoding"; value = bytes "chunked" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
 unfolding computes
-case_48 = refl
+case_91 = refl
 
--- line 49 of heads.txt
-case_49 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n") ≡ some
+-- line 92 of heads.txt
+case_92 : request (bytes "POST /a HTTP/1.1\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -353,14 +675,15 @@ case_49 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 4\r\nTransfer-Encodin
           fields = [
             record { name = bytes "Content-Length"; value = bytes "4" },
             record { name = bytes "Transfer-Encoding"; value = bytes "chunked" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
 unfolding computes
-case_49 = refl
+case_92 = refl
 
--- line 50 of heads.txt
-case_50 : head (bytes "POST /a HTTP/1.1\r\nTransfer-Encoding: identity\r\n\r\n") ≡ some
+-- line 93 of heads.txt
+case_93 : request (bytes "POST /a HTTP/1.1\r\nTransfer-Encoding: identity\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -368,14 +691,15 @@ case_50 : head (bytes "POST /a HTTP/1.1\r\nTransfer-Encoding: identity\r\n\r\n")
           minor = 1;
           fields = [
             record { name = bytes "Transfer-Encoding"; value = bytes "identity" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
 unfolding computes
-case_50 = refl
+case_93 = refl
 
--- line 51 of heads.txt
-case_51 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: -1\r\n\r\n") ≡ some
+-- line 94 of heads.txt
+case_94 : request (bytes "POST /a HTTP/1.1\r\nContent-Length: -1\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -383,14 +707,15 @@ case_51 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: -1\r\n\r\n") ≡ some
           minor = 1;
           fields = [
             record { name = bytes "Content-Length"; value = bytes "-1" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
 unfolding computes
-case_51 = refl
+case_94 = refl
 
--- line 52 of heads.txt
-case_52 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: +1\r\n\r\n") ≡ some
+-- line 95 of heads.txt
+case_95 : request (bytes "POST /a HTTP/1.1\r\nContent-Length: +1\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -398,14 +723,15 @@ case_52 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: +1\r\n\r\n") ≡ some
           minor = 1;
           fields = [
             record { name = bytes "Content-Length"; value = bytes "+1" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
 unfolding computes
-case_52 = refl
+case_95 = refl
 
--- line 53 of heads.txt
-case_53 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 1, 1\r\n\r\n") ≡ some
+-- line 96 of heads.txt
+case_96 : request (bytes "POST /a HTTP/1.1\r\nContent-Length: 1, 1\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -413,14 +739,15 @@ case_53 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 1, 1\r\n\r\n") ≡ so
           minor = 1;
           fields = [
             record { name = bytes "Content-Length"; value = bytes "1, 1" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
 unfolding computes
-case_53 = refl
+case_96 = refl
 
--- line 54 of heads.txt
-case_54 : head (bytes "POST /a HTTP/1.1\r\nContent-Length:\r\n\r\n") ≡ some
+-- line 97 of heads.txt
+case_97 : request (bytes "POST /a HTTP/1.1\r\nContent-Length:\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -428,14 +755,15 @@ case_54 : head (bytes "POST /a HTTP/1.1\r\nContent-Length:\r\n\r\n") ≡ some
           minor = 1;
           fields = [
             record { name = bytes "Content-Length"; value = bytes "" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
 unfolding computes
-case_54 = refl
+case_97 = refl
 
--- line 55 of heads.txt
-case_55 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 0x1\r\n\r\n") ≡ some
+-- line 98 of heads.txt
+case_98 : request (bytes "POST /a HTTP/1.1\r\nContent-Length: 0x1\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -443,14 +771,15 @@ case_55 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 0x1\r\n\r\n") ≡ som
           minor = 1;
           fields = [
             record { name = bytes "Content-Length"; value = bytes "0x1" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
 unfolding computes
-case_55 = refl
+case_98 = refl
 
--- line 56 of heads.txt
-case_56 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 99999999999999999999999\r\n\r\n") ≡ some
+-- line 99 of heads.txt
+case_99 : request (bytes "POST /a HTTP/1.1\r\nContent-Length: 99999999999999999999999\r\nHost: a\r\n\r\n") ≡ some
         (record {
           method = bytes "POST";
           target = bytes "/a";
@@ -458,198 +787,199 @@ case_56 : head (bytes "POST /a HTTP/1.1\r\nContent-Length: 999999999999999999999
           minor = 1;
           fields = [
             record { name = bytes "Content-Length"; value = bytes "99999999999999999999999" },
+            record { name = bytes "Host"; value = bytes "a" },
           ];
         },
           [])
 unfolding computes
-case_56 = refl
+case_99 = refl
 
--- line 59 of heads.txt
-case_59 : head (bytes "\r\nGET /a HTTP/1.1\r\n\r\n") ≡ none
+-- line 102 of heads.txt
+case_102 : request (bytes "\r\nGET /a HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_59 = refl
+case_102 = refl
 
--- line 60 of heads.txt
-case_60 : head (bytes "GET /a HTTP/1.1\nHost: a\n\n") ≡ none
+-- line 103 of heads.txt
+case_103 : request (bytes "GET /a HTTP/1.1\nHost: a\n\n") ≡ none
 unfolding computes
-case_60 = refl
+case_103 = refl
 
--- line 61 of heads.txt
-case_61 : head (bytes "GET /a HTTP/1.1\nA: b\r\n\r\n") ≡ none
+-- line 104 of heads.txt
+case_104 : request (bytes "GET /a HTTP/1.1\nA: b\r\n\r\n") ≡ none
 unfolding computes
-case_61 = refl
+case_104 = refl
 
--- line 62 of heads.txt
-case_62 : head (bytes "GET /a HTTP/1.1\r\nA: b\nC: d\r\n\r\n") ≡ none
+-- line 105 of heads.txt
+case_105 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nA: b\nC: d\r\n\r\n") ≡ none
 unfolding computes
-case_62 = refl
+case_105 = refl
 
--- line 63 of heads.txt
-case_63 : head (bytes "GET /a HTTP/1.1\r\r\n\r\n") ≡ none
+-- line 106 of heads.txt
+case_106 : request (bytes "GET /a HTTP/1.1\r\r\n\r\n") ≡ none
 unfolding computes
-case_63 = refl
+case_106 = refl
 
--- line 64 of heads.txt
-case_64 : head (bytes "GET /a HTTP/1.1\r\nA: b\rC: d\r\n\r\n") ≡ none
+-- line 107 of heads.txt
+case_107 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nA: b\rC: d\r\n\r\n") ≡ none
 unfolding computes
-case_64 = refl
+case_107 = refl
 
--- line 65 of heads.txt
-case_65 : head (bytes "GET\t/a HTTP/1.1\r\n\r\n") ≡ none
+-- line 108 of heads.txt
+case_108 : request (bytes "GET\t/a HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_65 = refl
+case_108 = refl
 
--- line 66 of heads.txt
-case_66 : head (bytes "GET /a\tHTTP/1.1\r\n\r\n") ≡ none
+-- line 109 of heads.txt
+case_109 : request (bytes "GET /a\tHTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_66 = refl
+case_109 = refl
 
--- line 67 of heads.txt
-case_67 : head (bytes "GET  /a HTTP/1.1\r\n\r\n") ≡ none
+-- line 110 of heads.txt
+case_110 : request (bytes "GET  /a HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_67 = refl
+case_110 = refl
 
--- line 68 of heads.txt
-case_68 : head (bytes "GET /a  HTTP/1.1\r\n\r\n") ≡ none
+-- line 111 of heads.txt
+case_111 : request (bytes "GET /a  HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_68 = refl
+case_111 = refl
 
--- line 69 of heads.txt
-case_69 : head (bytes "GET /a HTTP/1.1 \r\n\r\n") ≡ none
+-- line 112 of heads.txt
+case_112 : request (bytes "GET /a HTTP/1.1 \r\n\r\n") ≡ none
 unfolding computes
-case_69 = refl
+case_112 = refl
 
--- line 70 of heads.txt
-case_70 : head (bytes " GET /a HTTP/1.1\r\n\r\n") ≡ none
+-- line 113 of heads.txt
+case_113 : request (bytes " GET /a HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_70 = refl
+case_113 = refl
 
--- line 71 of heads.txt
-case_71 : head (bytes "GET /a b HTTP/1.1\r\n\r\n") ≡ none
+-- line 114 of heads.txt
+case_114 : request (bytes "GET /a b HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_71 = refl
+case_114 = refl
 
--- line 72 of heads.txt
-case_72 : head (bytes "GET  HTTP/1.1\r\n\r\n") ≡ none
+-- line 115 of heads.txt
+case_115 : request (bytes "GET  HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_72 = refl
+case_115 = refl
 
--- line 73 of heads.txt
-case_73 : head (bytes "GET /a\r\n\r\n") ≡ none
+-- line 116 of heads.txt
+case_116 : request (bytes "GET /a\r\n\r\n") ≡ none
 unfolding computes
-case_73 = refl
+case_116 = refl
 
--- line 74 of heads.txt
-case_74 : head (bytes "GET /a http/1.1\r\n\r\n") ≡ none
+-- line 117 of heads.txt
+case_117 : request (bytes "GET /a http/1.1\r\n\r\n") ≡ none
 unfolding computes
-case_74 = refl
+case_117 = refl
 
--- line 75 of heads.txt
-case_75 : head (bytes "GET /a HTTP/1.10\r\n\r\n") ≡ none
+-- line 118 of heads.txt
+case_118 : request (bytes "GET /a HTTP/1.10\r\n\r\n") ≡ none
 unfolding computes
-case_75 = refl
+case_118 = refl
 
--- line 76 of heads.txt
-case_76 : head (bytes "GET /a HTTP/1.1x\r\n\r\n") ≡ none
+-- line 119 of heads.txt
+case_119 : request (bytes "GET /a HTTP/1.1x\r\n\r\n") ≡ none
 unfolding computes
-case_76 = refl
+case_119 = refl
 
--- line 77 of heads.txt
-case_77 : head (bytes "G(T /a HTTP/1.1\r\n\r\n") ≡ none
+-- line 120 of heads.txt
+case_120 : request (bytes "G(T /a HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_77 = refl
+case_120 = refl
 
--- line 78 of heads.txt
-case_78 : head ([ 195, 169 ] ++ bytes " /a HTTP/1.1\r\n\r\n") ≡ none
+-- line 121 of heads.txt
+case_121 : request ([ 195, 169 ] ++ bytes " /a HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_78 = refl
+case_121 = refl
 
--- line 79 of heads.txt
-case_79 : head (bytes "GET /a HTTP/1.1\r\nA: b\r\n c\r\n\r\n") ≡ none
+-- line 122 of heads.txt
+case_122 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nA: b\r\n c\r\n\r\n") ≡ none
 unfolding computes
-case_79 = refl
+case_122 = refl
 
--- line 80 of heads.txt
-case_80 : head (bytes "GET /a HTTP/1.1\r\nA: b\r\n\tc\r\n\r\n") ≡ none
+-- line 123 of heads.txt
+case_123 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nA: b\r\n\tc\r\n\r\n") ≡ none
 unfolding computes
-case_80 = refl
+case_123 = refl
 
--- line 81 of heads.txt
-case_81 : head (bytes "GET /a HTTP/1.1\r\n A: b\r\n\r\n") ≡ none
+-- line 124 of heads.txt
+case_124 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\n A: b\r\n\r\n") ≡ none
 unfolding computes
-case_81 = refl
+case_124 = refl
 
--- line 82 of heads.txt
-case_82 : head (bytes "GET /a HTTP/1.1\r\nContent-Length : 5\r\n\r\n") ≡ none
+-- line 125 of heads.txt
+case_125 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nContent-Length : 5\r\n\r\n") ≡ none
 unfolding computes
-case_82 = refl
+case_125 = refl
 
--- line 83 of heads.txt
-case_83 : head (bytes "GET /a HTTP/1.1\r\nNoColon\r\n\r\n") ≡ none
+-- line 126 of heads.txt
+case_126 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nNoColon\r\n\r\n") ≡ none
 unfolding computes
-case_83 = refl
+case_126 = refl
 
--- line 84 of heads.txt
-case_84 : head (bytes "GET /a HTTP/1.1\r\n: b\r\n\r\n") ≡ none
+-- line 127 of heads.txt
+case_127 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\n: b\r\n\r\n") ≡ none
 unfolding computes
-case_84 = refl
+case_127 = refl
 
--- line 85 of heads.txt
-case_85 : head (bytes "GET /a HTTP/1.1\r\nBad Name: x\r\n\r\n") ≡ none
+-- line 128 of heads.txt
+case_128 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nBad Name: x\r\n\r\n") ≡ none
 unfolding computes
-case_85 = refl
+case_128 = refl
 
--- line 86 of heads.txt
-case_86 : head (bytes "GET /a HTTP/1.1\r\n" ++ [ 195, 169 ] ++ bytes ": x\r\n\r\n") ≡ none
+-- line 129 of heads.txt
+case_129 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\n" ++ [ 195, 169 ] ++ bytes ": x\r\n\r\n") ≡ none
 unfolding computes
-case_86 = refl
+case_129 = refl
 
--- line 87 of heads.txt
-case_87 : head (bytes "GET /a HTTP/1.1\r\nA: b\0c\r\n\r\n") ≡ none
+-- line 130 of heads.txt
+case_130 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nA: b\0c\r\n\r\n") ≡ none
 unfolding computes
-case_87 = refl
+case_130 = refl
 
--- line 88 of heads.txt
-case_88 : head (bytes "GET /a HTTP/1.1\r\nA: b" ++ [ 1 ] ++ bytes "c\r\n\r\n") ≡ none
+-- line 131 of heads.txt
+case_131 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nA: b" ++ [ 1 ] ++ bytes "c\r\n\r\n") ≡ none
 unfolding computes
-case_88 = refl
+case_131 = refl
 
--- line 89 of heads.txt
-case_89 : head (bytes "GET /a HTTP/1.1\r\nA: b" ++ [ 127 ] ++ bytes "c\r\n\r\n") ≡ none
+-- line 132 of heads.txt
+case_132 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nA: b" ++ [ 127 ] ++ bytes "c\r\n\r\n") ≡ none
 unfolding computes
-case_89 = refl
+case_132 = refl
 
--- line 90 of heads.txt
-case_90 : head (bytes "GET /a\0 HTTP/1.1\r\n\r\n") ≡ none
+-- line 133 of heads.txt
+case_133 : request (bytes "GET /a\0 HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_90 = refl
+case_133 = refl
 
--- line 91 of heads.txt
-case_91 : head (bytes "GET /a" ++ [ 127 ] ++ bytes " HTTP/1.1\r\n\r\n") ≡ none
+-- line 134 of heads.txt
+case_134 : request (bytes "GET /a" ++ [ 127 ] ++ bytes " HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_91 = refl
+case_134 = refl
 
--- line 92 of heads.txt
-case_92 : head (bytes "GET /a" ++ [ 255 ] ++ bytes " HTTP/1.1\r\n\r\n") ≡ none
+-- line 135 of heads.txt
+case_135 : request (bytes "GET /a" ++ [ 255 ] ++ bytes " HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_92 = refl
+case_135 = refl
 
--- line 93 of heads.txt
-case_93 : head (bytes "GET /a HTTP/1.1\r\nA: b\r\n") ≡ none
+-- line 136 of heads.txt
+case_136 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\nA: b\r\n") ≡ none
 unfolding computes
-case_93 = refl
+case_136 = refl
 
--- line 94 of heads.txt
-case_94 : head (bytes "GET /a HTTP/1.1\r\n") ≡ none
+-- line 137 of heads.txt
+case_137 : request (bytes "GET /a HTTP/1.1\r\nHost: a\r\n") ≡ none
 unfolding computes
-case_94 = refl
+case_137 = refl
 
--- line 97 of heads.txt
-case_97 : head (bytes "GET /" ++ [ 195, 169 ] ++ bytes " HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
+-- line 140 of heads.txt
+case_140 : request (bytes "GET /" ++ [ 195, 169 ] ++ bytes " HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_97 = refl
+case_140 = refl
 
--- line 98 of heads.txt
-case_98 : head (bytes "GET /a?q=" ++ [ 226, 130, 172 ] ++ bytes " HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
+-- line 141 of heads.txt
+case_141 : request (bytes "GET /a?q=" ++ [ 226, 130, 172 ] ++ bytes " HTTP/1.1\r\nHost: a\r\n\r\n") ≡ none
 unfolding computes
-case_98 = refl
+case_141 = refl

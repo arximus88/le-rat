@@ -210,6 +210,7 @@ fn no_command_panics_where_standard_output_cannot_be_written() {
 /// With standard error gone, full, or closed from the start, a command ends as it would have, and standard output has what it would have had. Where both streams go the same way, the exit
 /// status is what standard output's failure makes it. (A panic ends with exit status 101, which none of these commands has.)
 #[test]
+#[cfg(unix)] // (a shell closes standard error)
 fn no_command_panics_where_standard_error_cannot_be_written() {
     let laid = Laid::new("error");
     // (times and the like differ from run to run)
@@ -290,8 +291,8 @@ fn the_language_server_goes_on_where_its_log_cannot_be_written() {
             .to_string(),
         r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#.to_string(),
         format!(
-            r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"file://{}","languageId":"antt","version":1,"text":{}}}}}}}"#,
-            file.display(),
+            r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{}","languageId":"antt","version":1,"text":{}}}}}}}"#,
+            common::file_uri(&file),
             source.expect("a string")
         ),
         r#"{"jsonrpc":"2.0","id":2,"method":"shutdown"}"#.to_string(),

@@ -1,0 +1,175 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Where each section is, in the file and in memory.
+//!
+//! The sections come in this order, and a section with nothing in it is left out.
+//!
+//! | Section  | Holds                          | Rights        |
+//! |----------|--------------------------------|---------------|
+//! | `.text`  | code                           | read, execute |
+//! | `.rdata` | constants, then the debug dir. | read          |
+//! | `.idata` | the import tables              | read          |
+//! | `.data`  | variables, and then zeros      | read, write   |
+//! | `.reloc` | the base relocations           | read          |
+//!
+//! `.rdata` always has the debug directory (the build id, see `build_id`) after the constants, so it is never left out.
+//!
+//! The first section starts at the second page of the image, after the headers. Each starts on a page in memory
+//! and on a multiple of 512 bytes in the file ("Optional Header Windows-Specific Fields": `SectionAlignment` and
+//! `FileAlignment`). The loader may not see a page twice, so no two sections share one.
+
+use crate::format::*;
+
+#[derive(Clone, Copy)]
+pub enum Part {
+    Text,
+    Rodata,
+    Imports,
+    Data,
+    Relocations,
+}
+
+const PARTS: [Part; 5] = [Part::Text, Part::Rodata, Part::Imports, Part::Data, Part::Relocations];
+
+/// The sizes of the parts. `Layout::new` takes all but the relocations, which come last and which nothing
+/// before them depends on.
+#[derive(Clone, Copy)]
+pub struct Layout {
+    text: u64,
+    rodata: u64,
+    imports: u64,
+    data: u64,
+    /// Zeros that follow the data in memory but are not in the file.
+    bss: u64,
+    relocations: u64,
+}
+
+impl Layout {
+    /// The sizes of what is in the file, in bytes, and of the zeros after `data`.
+    pub fn new(text: u64, rodata: u64, imports: u64, data: u64, bss: u64) -> Self
+    {
+        Layout { text, rodata, imports, data, bss, relocations: 0 }
+    }
+
+    pub fn with_relocations(self, bytes: u64) -> Self {
+        Layout { relocations: bytes, ..self }
+    }
+
+    /// Where the debug directory is in `.rdata`: after the constants, on a multiple of 4. `.rdata` always has it, so it
+    /// is there even when the caller has no constants. Microsoft's tools (`dumpbin`) fail on a directory that is not in
+    /// a section.
+    pub fn debug_offset(&self) -> u64 {
+        align_up(self.rodata, 4)
+    }
+
+    /// The part's bytes in the file, before they are padded.
+    pub fn contents(&self, part: Part) -> u64 {
+        match part {
+            Part::Text => self.text,
+            Part::Rodata => self.debug_offset() + DEBUG_BYTES,
+            Part::Imports => self.imports,
+            Part::Data => self.data,
+            Part::Relocations => self.relocations,
+        }
+    }
+
+    /// The part's bytes in memory, before they are padded.
+    pub fn memory(&self, part: Part) -> u64 {
+        match part {
+            Part::Data => self.data + self.bss,
+            _ => self.contents(part),
+        }
+    }
+
+    pub fn is_present(&self, part: Part) -> bool {
+        self.memory(part) > 0
+    }
+
+    pub fn section_count(&self) -> u64 {
+        let mut count = 0;
+        for part in PARTS {
+            if self.is_present(part) {
+                count += 1;
+            }
+        }
+        count
+    }
+
+    /// The headers' size in the file: the DOS stub, the signature, the two headers and the section table, rounded up.
+    pub fn headers_size(&self) -> u64 {
+        align_up(
+            DOS_STUB_BYTES
+                + 4
+                + COFF_HEADER_BYTES
+                + OPTIONAL_HEADER_BYTES
+                + self.section_count() * SECTION_HEADER_BYTES,
+            FILE_ALIGNMENT,
+        )
+    }
+
+    /// The part's address in the image, which the loader adds the image's address to.
+    pub fn rva(&self, part: Part) -> u64 {
+        let mut address = SECTION_ALIGNMENT;
+        for earlier in PARTS {
+            if earlier as u8 == part as u8 {
+                return address;
+            }
+            address += align_up(self.memory(earlier), SECTION_ALIGNMENT);
+        }
+        address
+    }
+
+    /// The part's size in the file, padded.
+    pub fn raw_size(&self, part: Part) -> u64 {
+        align_up(self.contents(part), FILE_ALIGNMENT)
+    }
+
+    /// Where the part starts in the file, or zero for a part with no bytes in it.
+    pub fn raw_offset(&self, part: Part) -> u64 {
+        if self.raw_size(part) == 0 {
+            return 0;
+        }
+        let mut offset = self.headers_size();
+        for earlier in PARTS {
+            if earlier as u8 == part as u8 {
+                break;
+            }
+            offset += self.raw_size(earlier);
+        }
+        offset
+    }
+
+    /// The image's size in memory, with its headers.
+    pub fn image_size(&self) -> u64 {
+        let mut size = SECTION_ALIGNMENT;
+        for part in PARTS {
+            size += align_up(self.memory(part), SECTION_ALIGNMENT);
+        }
+        size
+    }
+
+    /// The section's name, padded with zeros to eight bytes.
+    pub fn name(part: Part) -> [u8; 8] {
+        match part {
+            Part::Text => *b".text\0\0\0",
+            Part::Rodata => *b".rdata\0\0",
+            Part::Imports => *b".idata\0\0",
+            Part::Data => *b".data\0\0\0",
+            Part::Relocations => *b".reloc\0\0",
+        }
+    }
+
+    pub fn flags(part: Part) -> u32 {
+        match part {
+            Part::Text => SCN_CODE | SCN_EXECUTE | SCN_READ,
+            Part::Rodata | Part::Imports => SCN_DATA | SCN_READ,
+            Part::Data => SCN_DATA | SCN_READ | SCN_WRITE,
+            Part::Relocations => SCN_DATA | SCN_DISCARDABLE | SCN_READ,
+        }
+    }
+}
+
+pub fn all_parts() -> [Part; 5] {
+    PARTS
+}

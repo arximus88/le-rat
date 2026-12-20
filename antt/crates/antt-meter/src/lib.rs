@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by the Open Rattle contributors, 2026.
 
 //! One limit on what the PROCESS holds. antt's own limits count what a task
 //! counts for itself: steps, the bytes of its values. What the elaborator's tables, the scope checker,
@@ -19,13 +20,16 @@
 //! `VmRSS` is, against nine tenths of the machine's physical memory. What is only reserved, such as the 1 GiB of the
 //! working thread's stack that it has not touched, is not in it; and neither is what is committed but never touched,
 //! such as the heaps that the kernels commit whole (the commit charge, `PrivateUsage`, is some 450 MiB before any work is done).
-//! No limit that a job object puts on a process is read on Windows. Elsewhere (macOS) nothing is watched.
+//! No limit that a job object puts on a process is read on Windows.
+//!
+//! On macOS the watcher compares the resident bytes from `proc_pidinfo` with the requested limit or, by default,
+//! nine tenths of physical memory. A system-wide estimate of free memory for scheduling ([`left`]) is still unavailable.
 #![forbid(unsafe_code)]
 // (the readers of `/proc` and of control groups stay in the build on Windows, which does not call them, so that the tests of their parts run there)
 #![cfg_attr(windows, allow(dead_code))]
 
 use std::fs::File;
-#[cfg(not(windows))]
+#[cfg(not(any(target_os = "macos", windows)))]
 use std::io::Read;
 use std::path::Path;
 #[cfg(test)]
@@ -74,11 +78,13 @@ impl Hold {
 pub fn resident() -> Option<u64> {
     #[cfg(windows)]
     return antt_process_sys::working_set_bytes();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return antt_process_sys::resident_bytes();
+    #[cfg(not(any(target_os = "macos", windows)))]
     return resident_by_proc();
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn resident_by_proc() -> Option<u64> {
     let mut text = [0u8; 4096];
     let n = (std::fs::File::open("/proc/self/status")
@@ -135,15 +141,17 @@ fn kib_after(text: &[u8], key: &[u8]) -> Option<u64> {
 /// least limit on a control group that it stands in (cgroup v2 or v1), which is how a container is
 /// held. `None` where the system does not say how much memory the machine has.
 ///
-/// On Windows: nine tenths of the machine's physical memory.
+/// On macOS and Windows: nine tenths of the machine's physical memory.
 pub fn default_limit() -> Option<u64> {
     #[cfg(windows)]
     return Some(nine_tenths(antt_process_sys::machine_memory()?.total));
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return antt_process_sys::physical_memory().map(nine_tenths);
+    #[cfg(not(any(target_os = "macos", windows)))]
     return default_limit_by_proc();
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn default_limit_by_proc() -> Option<u64> {
     let groups = groups();
     let limits = groups.iter().filter_map(Group::limit);
@@ -161,7 +169,7 @@ pub fn free() -> Option<u64> {
 }
 
 /// Nine tenths of `total`.
-#[cfg(any(windows, test))]
+#[cfg(any(target_os = "macos", windows, test))]
 fn nine_tenths(total: u64) -> u64 {
     total / 10 * 9
 }
@@ -370,7 +378,7 @@ mod tests {
 
     /// A test holds this lock while it relies on [`resident`] or changes it by tens of MB. All the tests here run in one process
     /// and [`resident`] counts them all, so memory that one takes or frees between another's two readings spoils its sums.
-    #[cfg(any(target_os = "linux", windows))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     fn alone_with_what_is_resident() -> std::sync::MutexGuard<'static, ()> {
         static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
         ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
@@ -441,7 +449,7 @@ mod tests {
     fn what_is_touched_is_seen() {
         let _alone = alone_with_what_is_resident();
         let before = resident().expect("the system says");
-        let held = vec![1u8; 64 << 20];
+        let held = std::hint::black_box(vec![1u8; 64 << 20]);
         let after = resident().expect("the system says");
         assert!(after >= before + (48 << 20), "{before} {after}");
         drop(held);
@@ -466,9 +474,26 @@ mod tests {
         assert_eq!(room_of(9, 5), 5);
     }
 
-    /// What Windows says moves with what the process touches, and reserving address space does not move it.
+    /// Compare with the byte count directly, independent of the page size sysconf reports.
     #[test]
-    #[cfg(windows)]
+    #[cfg(target_os = "macos")]
+    fn the_default_is_nine_tenths_of_physical_memory() {
+        let output = std::process::Command::new("/usr/sbin/sysctl")
+            .args(["-n", "hw.memsize"])
+            .output()
+            .expect("sysctl runs");
+        assert!(output.status.success());
+        let bytes = std::str::from_utf8(&output.stdout)
+            .expect("text")
+            .trim()
+            .parse::<u64>()
+            .expect("bytes");
+        assert_eq!(default_limit(), Some(nine_tenths(bytes)));
+    }
+
+    /// What the system says moves with what the process touches, and reserving address space does not move it.
+    #[test]
+    #[cfg(any(target_os = "macos", windows))]
     fn what_is_touched_is_seen_and_what_is_reserved_is_not() {
         let _alone = alone_with_what_is_resident();
         let before = resident().expect("the system says");
@@ -484,6 +509,8 @@ mod tests {
         ready.send(()).expect("the thread waits");
         idle.join().expect("no panic");
         let held = vec![1u8; 64 << 20];
+        // Keep the allocation and its writes observable in release builds.
+        std::hint::black_box(&held);
         let after = resident().expect("the system says");
         assert!(after >= before + (48 << 20), "{before} {after}");
         drop(held);

@@ -244,7 +244,7 @@ pub statements : Tame Start.nests M.statements
 statements = until (at_list_end CloseBrace) (hints >> statement)
 
 open_block : Tame Start.reads M.open_block
-open_block = at_block ⇒ skip ∣ fail
+open_block = at_block ⇒ (skip >> (at Pound and second_is Bang ⇒ skip_hints false true ∣ nothing)) ∣ fail
 
 pub block : Tame Start.reads M.block
 unfolding M.block
@@ -259,7 +259,10 @@ closure structs = node Form.Closure (
         ∣ absent >> absent >> binary ASSIGNMENT structs))
 
 pub hinted_closure : (structs : Bool) → Tame Start.reads (M.hinted_closure structs)
-hinted_closure structs = skip_hints true >> (at Or or at OrOr or at Move ⇒ closure structs ∣ fail)
+hinted_closure structs = skip_hints true false >> (
+    at Async and closure_is_second ⇒ node Form.AsyncClosure (skip >> closure structs)
+    ∣ at Or or at OrOr or at Move ⇒ closure structs
+    ∣ fail)
 
 pub keyword_expression : (structs : Bool) → Tame Start.reads (M.keyword_expression structs)
 unfolding M.keyword_expression
