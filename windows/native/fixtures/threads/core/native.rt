@@ -1,0 +1,23 @@
+#[intrinsic = "map_pages"]
+pub unsafe fn map_pages(bytes: usize) -> *mut u8;
+
+#[intrinsic = "unmap_pages"]
+pub unsafe fn unmap_pages(at: *mut u8, bytes: usize);
+
+#[intrinsic = "spawn"]
+pub unsafe fn spawn<T>(entry: unsafe fn(*mut T), argument: *mut T, size: u64) -> bool;
+
+#[intrinsic = "atomic_store"]
+pub unsafe fn store<T>(word: *mut T, value: T);
+
+#[intrinsic = "atomic_load"]
+pub unsafe fn load<T>(word: *const T) -> T;
+
+#[intrinsic = "wait"]
+pub unsafe fn wait(word: *const u32, old: u32, ns: u64);
+
+#[intrinsic = "wake"]
+pub fn wake(word: *const u32);
+
+#[system_call = "write"]
+pub unsafe fn write(fd: u32, data: *const u8, count: usize) -> isize;

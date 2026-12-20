@@ -1,0 +1,13 @@
+[package]
+name = "antt-spill"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "antt"
+path = "src/main.rs"
+
+[dependencies]
+antt-cli = { path = "../../../repo/antt/crates/antt-cli" }
+spill-alloc = { path = "../spill" }

@@ -1,0 +1,4 @@
+fn main() -> u8 {
+    let text = b"Hello from Rattle on Windows!\n";
+    unsafe { core::io::write(1, text as *const [u8; 30] as *const u8, 30) as u8 }
+}

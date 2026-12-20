@@ -1,0 +1,19 @@
+// Copyright 2026 Open Rattle contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Splits a bill between friends, to the kopeck.
+
+#![total]
+
+/// What person number `who`, counting from 0, pays of a bill of `total` kopecks.
+///
+/// Everyone pays the same whole number of kopecks, and the first few pay one more to cover the remainder.
+pub fn share(total: u64, people: u64, who: u64) -> u64
+    requires { 0 < people }
+    ensures amount { result ≡ specs.share total people who }
+    ensures nothing_lost { specs.paid_by_first people total people ≡ total }
+    ensures fair { (other : ℕ) → result ≤ specs.share total people other + 1 }
+{
+    let each = total / people;
+    if who < total % people { each + 1 } else { each }
+}

@@ -1,0 +1,28 @@
+// Fixture invoked with the single argument "Київ β.txt" (15 UTF-8 bytes).
+use core::native;
+
+fn main() -> u8 {
+    unsafe {
+        // The fourth input field is argv. The second entry is the file.
+        let inputs: *const *const *const u8 = native::retype(native::inputs());
+        let argv = native::load(native::with_addr(inputs, native::addr(inputs) + 24) as *const *const *const u8);
+        let path = native::load(native::with_addr(argv, native::addr(argv) + 8) as *const *const u8);
+        if native::addr(path) == 0 {
+            return 92;
+        }
+        let fd = native::openat(4294967196, path, 0, 0, 16);
+        if fd < 0 {
+            return 90;
+        }
+        let buffer = native::map_pages(4096);
+        let n = native::read(fd as u32, buffer, 64);
+        native::close(fd as u32);
+        if n < 0 {
+            native::unmap_pages(buffer, 4096);
+            return 91;
+        }
+        let out = native::write(1, buffer as *const u8, n as usize);
+        native::unmap_pages(buffer, 4096);
+        out as u8
+    }
+}

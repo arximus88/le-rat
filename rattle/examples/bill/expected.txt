@@ -1,0 +1,5 @@
+The bill: 1000.00 for 3
+  person  1 pays 333.34
+  person  2 pays 333.33
+  person  3 pays 333.33
+Together: 1000.00

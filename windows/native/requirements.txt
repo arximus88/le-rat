@@ -1,0 +1,4 @@
+# Python tools used only while assembling and inspecting Windows outputs.
+iced-x86==1.21.0
+pefile==2024.8.26
+pyelftools==0.32

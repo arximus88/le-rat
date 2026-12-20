@@ -1,0 +1,20 @@
+from std.Path use ap, refl, ◌≡◌
+
+data Nat : Type 0 where
+  zero : Nat
+  suc : Nat → Nat
+
+plus : Nat → Nat → Nat
+plus zero m = m
+plus (suc n) m = suc (plus n m)
+
+-- n + 0 = n, by induction on n.
+plus_zero : (n : Nat) → plus n zero ≡ n
+unfolding plus
+plus_zero zero = refl
+plus_zero (suc n) = ap suc (plus_zero n)
+
+-- FALSE on purpose: 2 + 2 = 5. The only change from valid/src/Lib.antt.
+two_plus_two : plus (suc (suc zero)) (suc (suc zero)) ≡ suc (suc (suc (suc (suc zero))))
+unfolding plus
+two_plus_two = refl

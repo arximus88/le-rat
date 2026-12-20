@@ -1,0 +1,11 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- `main` has one goal: it calls `share` with at least one person.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.bill.crate.needs use main-share-part-requires-goal
+
+pub main-share-part-requires {𝓁} : main-share-part-requires-goal {𝓁}
+main-share-part-requires known = grind_qf

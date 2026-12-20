@@ -1,0 +1,15 @@
+[package]
+name = "rattle-win"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+iced-x86 = { version = "=1.21.0", default-features = false, features = ["std", "decoder"] }
+object = { version = "=0.36.7", default-features = false, features = ["std", "read_core", "elf"] }
+
+[profile.release]
+overflow-checks = true
+codegen-units = 1
+strip = "debuginfo"
+

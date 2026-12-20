@@ -1,0 +1,15 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ, suc, zero, ◌%◌, ◌+◌, ◌/◌
+from native.Bool use ltb
+from std.Bool use cond
+
+-- What person number `who` pays, counting from 0.
+abbrev pub share : (total people who : ℕ) → ℕ
+share total people who = total / people + cond (ltb who (total % people)) 1 0
+
+-- What the first `count` people pay together.
+abbrev pub paid_by_first : (count total people : ℕ) → ℕ
+paid_by_first zero _ _ = 0
+paid_by_first (suc count) total people = paid_by_first count total people + share total people count

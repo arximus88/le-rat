@@ -1,0 +1,23 @@
+use core::native;
+
+unsafe fn child(p: *mut u32) {
+    unsafe {
+        let note = b"Rattle worker\n";
+        let n = native::write(1, note as *const [u8; 14] as *const u8, 14);
+        native::store(p, n as u32);
+        native::wake(p);
+    }
+}
+
+fn main() -> u8 {
+    unsafe {
+        let data = native::map_pages(4096);
+        let p = data as *mut u32;
+        if native::spawn(child, p, 4194304) {
+            native::wait(p, 0, 2000000000);
+            native::load(p) as u8
+        } else {
+            1
+        }
+    }
+}

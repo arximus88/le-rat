@@ -1,0 +1,35 @@
+#[intrinsic = "load"]
+pub unsafe fn load<T>(source: *const T) -> T;
+
+#[intrinsic = "addr"]
+pub fn addr<T>(pointer: *const T) -> usize;
+
+#[intrinsic = "with_addr"]
+pub fn with_addr<T>(pointer: *const T, address: usize) -> *mut T;
+
+#[lang = "non_null"]
+pub struct NonNull<T>;
+
+#[intrinsic = "retype"]
+pub unsafe fn retype<T, U>(value: T) -> U;
+
+#[intrinsic = "inputs"]
+pub unsafe fn inputs() -> NonNull<[NonNull<u8>; 6]>;
+
+#[intrinsic = "map_pages"]
+pub unsafe fn map_pages(size: usize) -> *mut u8;
+
+#[intrinsic = "unmap_pages"]
+pub unsafe fn unmap_pages(ptr: *mut u8, size: usize);
+
+#[system_call = "openat"]
+pub unsafe fn openat(dir: u32, path: *const u8, flags: u32, mode: u32, size: usize) -> isize;
+
+#[system_call = "read"]
+pub unsafe fn read(fd: u32, bytes: *mut u8, size: usize) -> isize;
+
+#[system_call = "close"]
+pub unsafe fn close(fd: u32) -> isize;
+
+#[system_call = "write"]
+pub unsafe fn write(fd: u32, bytes: *const u8, size: usize) -> isize;

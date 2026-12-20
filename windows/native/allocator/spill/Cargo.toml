@@ -1,0 +1,9 @@
+[package]
+name = "spill-alloc"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# as in repo/antt/Cargo.toml
+mimalloc = { version = "0.1.52", features = ["no_thp"] }

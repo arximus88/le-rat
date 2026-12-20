@@ -1,0 +1,37 @@
+// Рахує рядки, слова та байти файла UTF-8. Рядки й слова рахують два потоки.
+//
+//   rattle-win compile --unproved examples\count_words.rt -o count_words.exe
+//   .\count_words.exe examples\hello.rt
+
+#![dialect(Rust)]
+
+use std::fs;
+use std::process::ExitCode;
+use std::thread;
+
+fn main() -> ExitCode {
+    let Some(path) = std::env::args().nth(1) else {
+        eprintln!("usage: count_words FILE");
+        return ExitCode::from(2);
+    };
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("count_words: cannot read {path}: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let mut lines = 0usize;
+    let mut words = 0usize;
+    // Область чекає на обидва потоки, тому вони можуть позичати локальні змінні.
+    thread::scope(|scope| {
+        scope.spawn(|| lines = text.lines().count());
+        scope.spawn(|| words = text.split_whitespace().count());
+    });
+
+    println!("lines: {lines}");
+    println!("words: {words}");
+    println!("bytes: {}", text.len());
+    ExitCode::SUCCESS
+}

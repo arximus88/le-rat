@@ -1,0 +1,10 @@
+// Найменша програма мовою Rattle, у її діалекті Rust (без контрактів і доказів).
+//
+//   rattle-win compile --unproved examples\hello.rt -o hello.exe
+//   .\hello.exe
+
+#![dialect(Rust)]
+
+fn main() {
+    println!("Hello from Rattle on Windows!");
+}

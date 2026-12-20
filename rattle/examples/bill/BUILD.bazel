@@ -1,0 +1,19 @@
+# Copyright 2026 Open Rattle contributors
+# SPDX-License-Identifier: Apache-2.0
+
+load("//tests:defs.bzl", "program_test")
+
+# The interpreter's test takes no arguments, and this program needs them.
+program_test(
+    name = "bill",
+    arguments = [
+        "1000.00",
+        "3",
+    ],
+    interpret = False,
+    output = "expected.txt",
+    deps = [
+        "//examples/bill/split",
+        "//library/std",
+    ],
+)

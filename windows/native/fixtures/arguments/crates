@@ -1,0 +1,2 @@
+core core/lib.rt
+app app/main.rt core

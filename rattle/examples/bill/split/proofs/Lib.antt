@@ -1,0 +1,54 @@
+-- Copyright 2026 Open Rattle contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+use Rattle.split.crate.needs as needs
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.split.specs use paid_by_first, share as expected
+from native.Bool use ltb
+from native.Nat use div-add-mod', le-mul_of_pos_right, mod-lt
+from std.Bool use cond
+from std.Path use refl, ◌≡◌
+
+-- One more person pays the extra kopeck only while some of the remainder is left.
+one_more : (count rest : ℕ) → min count rest + cond (ltb count rest) 1 0 ≡ min (suc count) rest
+one_more count rest = grind_qf
+
+-- The first `count` people pay the whole part each, and one kopeck each until the remainder is covered.
+paid : (count total people : ℕ) → paid_by_first count total people ≡ count * (total / people) + min count (total % people)
+paid zero total people = omega
+paid (suc count) total people = omega (paid count total people, one_more count (total % people))
+
+-- No kopeck is lost or added, for any bill and any number of people.
+nothing_lost : (total people : ℕ) → 0 < people → paid_by_first people total people ≡ total
+nothing_lost total people some =
+    omega (paid people total people, mod-lt total some, div-add-mod' total people)
+
+at_most_one : (who rest : ℕ) → cond (ltb who rest) 1 0 ≤ 1
+at_most_one who rest = grind_qf
+
+-- Nobody pays over a kopeck more than anybody else.
+fair : (total people who other : ℕ) → expected total people who ≤ expected total people other + 1
+fair total people who other = omega (at_most_one who (total % people))
+
+-- If a remainder is left, the whole part is less than the bill, so one more kopeck can't overflow.
+room : (total people : ℕ) → 0 < people → 0 < total % people → total / people + 1 ≤ total
+room total people people_exist some =
+    omega (le-mul_of_pos_right (total / people) people_exist, div-add-mod' total people)
+
+amount {𝓁} : (known : needs.share-known-4 {𝓁})
+    → known.if-who-total.value ≡ expected known.args.total known.args.people known.args.who
+amount known = grind_qf
+
+pub share {𝓁} : needs.share-needs {𝓁}
+share = record {
+  nonzero_div-each = λ known. known.requires;
+  nonzero_rem-total = λ known. known.requires;
+  overflow_add-result = λ known. omega (room known.args.total known.args.people known.requires);
+  returns-clause-amount = amount;
+  returns-clause-nothing_lost = λ known. nothing_lost known.args.total known.args.people known.requires;
+  returns-clause-fair = λ known other.
+      omega (amount known, fair known.args.total known.args.people known.args.who other);
+}
